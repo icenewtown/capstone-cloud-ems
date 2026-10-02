@@ -18,8 +18,10 @@ install -d -m 0700 "$target_dir/runtime/tls"
 install -m 0644 "$source_dir/deploy/compose.yaml" "$target_dir/compose.yaml"
 install -m 0644 "$source_dir/deploy/mosquitto/mosquitto.conf" \
   "$target_dir/mosquitto/mosquitto.conf"
-install -m 0644 "$source_dir/deploy/mosquitto/acl" "$target_dir/mosquitto/acl"
-install -m 0600 "$source_dir/deploy/runtime/passwords" "$target_dir/runtime/passwords"
+install -m 0600 -o 1883 -g 1883 "$source_dir/deploy/mosquitto/acl" \
+  "$target_dir/mosquitto/acl"
+install -m 0600 -o 1883 -g 1883 "$source_dir/deploy/runtime/passwords" \
+  "$target_dir/runtime/passwords"
 install -m 0600 "$source_dir/deploy/runtime/tls/privkey.pem" \
   "$target_dir/runtime/tls/privkey.pem"
 install -m 0644 "$source_dir/deploy/runtime/tls/fullchain.pem" \
@@ -29,8 +31,7 @@ install -m 0644 "$source_dir/deploy/runtime/tls/ca.crt" \
 
 # The broker runs as UID 1883 in the owner-managed Docker container.
 setfacl -m u:1883:--x "$target_dir" "$target_dir/runtime" "$target_dir/runtime/tls"
-setfacl -m u:1883:r "$target_dir/runtime/passwords" \
-  "$target_dir/runtime/tls/privkey.pem"
+setfacl -m u:1883:r "$target_dir/runtime/tls/privkey.pem"
 
 docker compose -p capstone-mqtt -f "$target_dir/compose.yaml" config -q
 docker compose -p capstone-mqtt -f "$target_dir/compose.yaml" up -d --pull never
