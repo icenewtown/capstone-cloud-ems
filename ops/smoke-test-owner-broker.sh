@@ -51,12 +51,23 @@ wait "$subscriber_pid"
 }
 echo "PASS EMS command -> device"
 
-if client mosquitto_pub -u esp32-001 -P "$device_password" \
-  -V mqttv5 -t capstone/v1/esp32-001/command -q 1 -m forbidden \
-  > "$temporary_dir/denied" 2>&1; then
-  echo "FAIL device was allowed to publish a command." >&2
+client mosquitto_sub -u esp32-001 -P "$device_password" \
+  -t capstone/v1/esp32-001/command -C 1 -W 4 \
+  > "$temporary_dir/denied-received" 2> "$temporary_dir/sub-error" &
+subscriber_pid=$!
+sleep 1
+kill -0 "$subscriber_pid" 2>/dev/null || {
+  echo "FAIL command subscriber did not start." >&2
   exit 1
-fi
+}
+client mosquitto_pub -u esp32-001 -P "$device_password" \
+  -V mqttv5 -t capstone/v1/esp32-001/command -q 1 -m forbidden \
+  > "$temporary_dir/denied" 2>&1 || true
+wait "$subscriber_pid" || true
+[[ ! -s $temporary_dir/denied-received ]] || {
+  echo "FAIL device received its unauthorized command." >&2
+  exit 1
+}
 echo "PASS device command publish denied"
 
 if client mosquitto_pub -t capstone/v1/esp32-001/telemetry -m anonymous \
