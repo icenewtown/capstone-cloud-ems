@@ -1,6 +1,17 @@
 # Broker deployment handoff
 
-This is a broker template, not an already-running service. The infrastructure owner must finish the server-specific items below before the EMS developer starts the container.
+## Current provisioning status (2026-10-02)
+
+- Private repository: `https://github.com/icenewtown/capstone-cloud-ems`.
+- ECS: Ubuntu 26.04 at `120.55.184.134`; Home Assistant remains on the existing host Docker daemon.
+- EMS developer account `emsdev` has no sudo and no membership in the host `docker` group. Its separate rootless Docker daemon is installed for EMS workloads.
+- Mosquitto is running as a non-root container in the owner-managed host Docker daemon. Rootless Mosquitto could not read its mounted config on this host, so broker ownership stays with the infrastructure owner. The EMS account cannot administer the host daemon.
+- TLS with the public-IP SAN, username/password authentication, per-device ACLs, and port 8883 are configured. The local CA certificate is `deploy/ca.crt`; it is public material and is not a private key.
+- ECS-side smoke tests pass for device telemetry to EMS, EMS command to device, device command-publish denial, and anonymous-publish denial.
+- **Still required:** allow inbound TCP 8883 in the Alibaba Cloud ECS security group. The host listens on 8883, but an external TCP probe currently fails. Do not hand the broker endpoint to ESP32 clients until the rule is active and tested from outside.
+- **Still required:** obtain the teammate's GitHub username and SSH public key. Then add the teammate to the private repository and install their public key on a non-sudo account. Do not share the `emsdev` account or any private key.
+
+The runbook below describes the reproducible setup and account lifecycle. Items already provisioned above do not need to be repeated.
 
 ## Server owner checklist
 
