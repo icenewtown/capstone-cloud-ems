@@ -5,7 +5,7 @@ This is a broker template, not an already-running service. The infrastructure ow
 ## Server owner checklist
 
 1. Confirm Linux distribution, ECS address/domain, SSH port, and the team member's public SSH key.
-2. On Ubuntu, use `ops/provision-ubuntu-user.sh <username> <public-key-file>` as root to create a non-sudo SSH account and install rootless prerequisites. Have the new user run `dockerd-rootless-setuptool.sh install` at first login; verify `docker info` reports rootless mode. Do not add the account to the host `docker` group or grant access to the host Docker socket.
+2. On Ubuntu, use `ops/provision-ubuntu-user.sh <username> [public-key-file]` as root to create a non-sudo SSH account and install rootless prerequisites. The public key can be added later. Run `ops/setup-rootless-docker.sh <username>` as root to start a separate user-scoped Docker daemon; it uses `--force` because the host Docker daemon serves Home Assistant. Verify rootless mode before deploying. Do not add the account to the host `docker` group or grant access to the host Docker socket.
 3. Restrict the ECS firewall/security group to required inbound ports. Keep SSH limited to approved source addresses when possible. Expose MQTT only on TLS port 8883.
 4. Provide a certificate whose name matches the broker hostname. Install `fullchain.pem` and `privkey.pem` under `deploy/runtime/tls/`; place the Mosquitto password database at `deploy/runtime/passwords`. These paths are ignored by Git.
 5. Create separate broker identities for `ems` and each ESP32. Each device username must match its `<device_id>` in the topic contract.
