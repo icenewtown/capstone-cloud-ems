@@ -12,7 +12,7 @@ This is a broker template, not an already-running service. The infrastructure ow
 6. Check file permissions and start with `docker compose -f deploy/compose.yaml config` followed by `docker compose -f deploy/compose.yaml up -d` from the repository root.
 7. Test authenticated publish/subscribe in both permitted and forbidden directions, reconnect, restart persistence, and certificate validation from a client before sharing credentials.
 
-The EMS developer must supply a separate container service that joins the broker network. The application should receive credentials through local runtime secrets or environment injection and must not commit them. Broker configuration and ACL changes go through repository review.
+The EMS developer must supply a separate container service that connects to the broker hostname over TLS. The application should receive credentials through local runtime secrets or environment injection and must not commit them. Broker configuration and ACL changes go through repository review.
 
 ## GitHub access
 
