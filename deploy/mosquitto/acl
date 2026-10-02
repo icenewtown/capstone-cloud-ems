@@ -1,0 +1,12 @@
+# The EMS service has access to all registered devices.
+user ems
+topic read capstone/v1/+/telemetry
+topic read capstone/v1/+/ack
+topic read capstone/v1/+/status
+topic write capstone/v1/+/command
+
+# Every ESP32 broker username must equal its device_id.
+pattern write capstone/v1/%u/telemetry
+pattern write capstone/v1/%u/ack
+pattern write capstone/v1/%u/status
+pattern read capstone/v1/%u/command
