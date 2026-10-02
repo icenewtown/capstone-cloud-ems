@@ -59,6 +59,8 @@ docker_as_user run --rm --user 0:0 \
 install -m 0600 -o "$username" -g "$primary_group" "$temporary_file" "$password_file"
 setfacl -m "u:$mapped_mosquitto_uid:r" "$password_file" \
   "$tls_dir/privkey.pem" "$tls_dir/fullchain.pem"
+setfacl -m "u:$mapped_mosquitto_uid:--x" "$home_dir" \
+  "$home_dir/apps" "$tls_dir"
 
 echo "Broker users created: ems, $device_id"
 echo "Plaintext passwords are stored under $secret_dir for the infrastructure owner."
