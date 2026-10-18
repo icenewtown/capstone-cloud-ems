@@ -10,3 +10,11 @@ pattern write capstone/v1/%u/telemetry
 pattern write capstone/v1/%u/ack
 pattern write capstone/v1/%u/status
 pattern read capstone/v1/%u/command
+
+# Development account: read live data and use isolated test topics only.
+user emsdev-ning292
+topic read capstone/v1/+/telemetry
+topic read capstone/v1/+/ack
+topic read capstone/v1/+/status
+topic readwrite capstone/v1/dev-ning292/#
+topic readwrite capstone/dev/ning292/#
