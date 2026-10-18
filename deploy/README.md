@@ -1,6 +1,6 @@
 # Broker deployment handoff
 
-## Current provisioning status (2026-10-02)
+## Current provisioning status (verified 2026-10-18)
 
 - Private repository: `https://github.com/icenewtown/capstone-cloud-ems`.
 - ECS: Ubuntu 26.04 at `120.55.184.134`; Home Assistant remains on the existing host Docker daemon.
@@ -8,9 +8,10 @@
 - Mosquitto is running as a non-root container in the owner-managed host Docker daemon. Rootless Mosquitto could not read its mounted config on this host, so broker ownership stays with the infrastructure owner. The EMS account cannot administer the host daemon.
 - TLS with the public-IP SAN, username/password authentication, per-device ACLs, and port 8883 are configured. The local CA certificate is `deploy/ca.crt`; it is public material and is not a private key.
 - ECS-side smoke tests pass for device telemetry to EMS, EMS command to device, device command-publish denial, and anonymous-publish denial.
-- **Still required:** allow inbound TCP 8883 in the Alibaba Cloud ECS security group. The host listens on 8883, but an external TCP probe currently fails. Do not hand the broker endpoint to ESP32 clients until the rule is active and tested from outside.
-- Teammate account `ning292` has a dedicated SSH login and rootless Docker daemon. The supplied SSH key is installed, the account is not sudo-enabled and is not in the host `docker` group, and the latest private repository checkout is at `883fc84` under `/home/ning292/apps/cloud-ems`.
-- **Still required:** the GitHub Write invitation to `ning292` must be accepted before she can push changes. Her ECS deploy key is a separate read-only repository key. Do not share the `emsdev` account or private keys.
+- The security group was updated to allow TCP 8883 from `61.6.126.50/32` and `218.208.8.121/32`. Recheck from one of those actual source networks before claiming public reachability. The ECS itself cannot connect to its own public IP `120.55.184.134:8883`; loopback TLS verification succeeds with explicit `-verify_ip 120.55.184.134`.
+- Teammate account `ning292` has a dedicated SSH login and rootless Docker daemon. It is not sudo-enabled and is not in the host `docker` group. Its writable checkout under `/home/ning292/apps/cloud-ems` was clean at `4ebc96c` on 2026-10-18, while remote `main` was `80d0307`; review and synchronize before new code changes.
+- The broker now has a separate `emsdev-ning292` MQTT account: it can read existing telemetry/ack/status and read/write `capstone/v1/dev-ning292/#` and `capstone/dev/ning292/#`, but cannot publish commands to other device topics. Its private credential is in `/home/ning292/.config/cloud-ems/mqtt-dev.env` (mode 0600), and the public CA is in the same directory. `ops/grant-ning292-mqtt-dev-access.sh` retains a root-only backup and reloads ACL/password data without restarting Home Assistant. The positive test-topic and negative command-permission checks passed.
+- Confirm `ning292` has GitHub write access before she pushes changes. Her ECS deploy key is a separate read-only repository key. Do not share the `emsdev` account or private keys.
 
 The runbook below describes the reproducible setup and account lifecycle. Items already provisioned above do not need to be repeated.
 
@@ -24,7 +25,7 @@ The runbook below describes the reproducible setup and account lifecycle. Items 
 6. On the confirmed Ubuntu 26.04 ECS, keep the EMS developer's rootless Docker for EMS code and use `ops/deploy-owner-broker.sh <source-repository-directory>` as root for the Broker. It copies the Broker configuration and secrets to `/srv/capstone-mqtt`, grants only UID 1883 the required file access, validates Compose, and starts the owner-managed container. The two Docker daemons stay separate; the host Docker also contains Home Assistant.
 7. Test authenticated publish/subscribe in both permitted and forbidden directions, reconnect, restart persistence, and certificate validation from a client before sharing credentials.
 
-The EMS developer must supply a separate container service in the rootless Docker daemon that connects to the Broker's public IP over TLS, trusting the project CA. The application should receive credentials through local runtime secrets or environment injection and must not commit them. Broker configuration and ACL changes go through repository review and owner deployment.
+The EMS developer must supply a separate client service in the rootless Docker daemon, trust the project CA, and validate the broker's IP identity. The ECS cannot currently connect to its own public IP, while the certificate covers the public IP rather than loopback. Resolve that endpoint/identity mismatch before claiming the server-side EMS client works; for current development, use an allowed external source network. Inject credentials through local runtime secrets or environment variables, never commit them. Broker configuration and ACL changes go through repository review and owner deployment.
 
 ## GitHub access
 
