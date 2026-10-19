@@ -1,0 +1,3 @@
+# Install as root:root 0440 at /etc/sudoers.d/ning292-capstone-broker.
+# The executable must be root:root 0755 at /usr/local/sbin/capstone-brokerctl.
+ning292 ALL=(root) NOPASSWD: /usr/local/sbin/capstone-brokerctl status, /usr/local/sbin/capstone-brokerctl logs, /usr/local/sbin/capstone-brokerctl reload, /usr/local/sbin/capstone-brokerctl restart, /usr/local/sbin/capstone-brokerctl stop, /usr/local/sbin/capstone-brokerctl start, /usr/local/sbin/capstone-brokerctl publish, /usr/local/sbin/capstone-brokerctl account *, /usr/local/sbin/capstone-brokerctl cert deploy, /usr/local/sbin/capstone-brokerctl ca rotate --clients-ready
