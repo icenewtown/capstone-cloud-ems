@@ -1,0 +1,307 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Installed as root:root at /usr/local/sbin/capstone-brokerctl. Never execute
+# this privileged copy from ning292's writable Git checkout.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+[[ $EUID == 0 ]] || { echo 'Run through the dedicated sudo rule.' >&2; exit 1; }
+
+readonly broker=capstone-mqtt-mqtt-1
+readonly image=eclipse-mosquitto:2.0
+readonly live=/srv/capstone-mqtt
+readonly repo=/home/ning292/apps/cloud-ems
+readonly private=/home/ning292/.config/cloud-ems/broker-admin
+readonly root_ca=/root/capstone-cloud-ems-ca
+readonly backup_base=/root/capstone-mqtt-admin-backups
+readonly broker_ip=120.55.184.134
+
+usage() {
+  echo 'Usage: capstone-brokerctl {status|logs|reload|restart|stop|start|publish|account set USER|account delete USER|cert deploy|ca rotate --clients-ready}' >&2
+  exit 2
+}
+
+[[ $# -ge 1 ]] || usage
+action=$1
+shift
+
+exec 9>/run/lock/capstone-brokerctl.lock
+flock -n 9 || { echo 'Another Broker operation is running.' >&2; exit 1; }
+
+running() {
+  [[ $(docker inspect -f '{{.State.Running}}' "$broker" 2>/dev/null) == true ]]
+}
+
+health() {
+  running || { echo 'Broker is not running.' >&2; return 1; }
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if timeout 8 openssl s_client -brief -connect 127.0.0.1:8883 \
+      -CAfile "$live/runtime/tls/ca.crt" -verify_ip "$broker_ip" \
+      -verify_return_error </dev/null >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo 'Broker TLS health check failed.' >&2
+  return 1
+}
+
+# Read user-controlled files with the user's own privileges. This prevents a
+# symlink swap from making the root process read another root-owned file.
+copy_user_file() {
+  local source=$1 target=$2 limit=$3
+  timeout 10 runuser -u ning292 -- head -c "$((limit + 1))" -- "$source" > "$target"
+  [[ -s $target && $(stat -c %s "$target") -le $limit ]] || {
+    echo "Input is empty or too large: $source" >&2; return 1;
+  }
+}
+
+stage=''
+backup=''
+changed=0
+rotation=0
+cleanup() {
+  local result=$?
+  trap - EXIT
+  if [[ $changed == 1 && $result != 0 ]]; then
+    echo "Publish failed; restoring Broker files from $backup" >&2
+    for file in mosquitto/mosquitto.conf mosquitto/acl runtime/passwords \
+      runtime/tls/fullchain.pem runtime/tls/privkey.pem runtime/tls/ca.crt; do
+      cat "$backup/$file" > "$live/$file"
+    done
+    if [[ $rotation == 1 ]]; then
+      cat "$backup/ca.key" > "$root_ca/ca.key"
+      cat "$backup/ca.crt" > "$root_ca/ca.crt"
+      install -o ning292 -g ning292 -m 0600 "$backup/private-ca.key" "$private/ca.key"
+      install -o ning292 -g ning292 -m 0644 "$backup/private-ca.crt" "$private/ca.crt"
+      install -o ning292 -g ning292 -m 0644 "$backup/client-ca.crt" \
+        /home/ning292/.config/cloud-ems/ca.crt
+    fi
+    docker restart "$broker" >/dev/null || docker start "$broker" >/dev/null || true
+    health || echo 'Rollback requires owner intervention.' >&2
+  fi
+  [[ -z $stage ]] || rm -rf -- "$stage"
+  exit "$result"
+}
+trap cleanup EXIT
+
+make_stage() {
+  stage=$(mktemp -d /root/capstone-broker-stage.XXXXXXXX)
+  install -d -m 0700 "$stage/mosquitto" "$stage/runtime" "$stage/runtime/tls"
+  cp "$live/mosquitto/mosquitto.conf" "$stage/mosquitto/mosquitto.conf"
+  cp "$live/mosquitto/acl" "$stage/mosquitto/acl"
+  cp "$live/runtime/passwords" "$stage/runtime/passwords"
+  cp "$live/runtime/tls/fullchain.pem" "$stage/runtime/tls/fullchain.pem"
+  cp "$live/runtime/tls/privkey.pem" "$stage/runtime/tls/privkey.pem"
+  cp "$live/runtime/tls/ca.crt" "$stage/runtime/tls/ca.crt"
+}
+
+check_required_config() {
+  local file=$stage/mosquitto/mosquitto.conf expected
+  for expected in \
+    'listener 8883 0.0.0.0' \
+    'allow_anonymous false' \
+    'password_file /mosquitto/secrets/passwords' \
+    'acl_file /mosquitto/config/acl' \
+    'certfile /mosquitto/secrets/fullchain.pem' \
+    'keyfile /mosquitto/secrets/privkey.pem'; do
+    [[ $(grep -Fxc "$expected" "$file" || true) == 1 ]] || {
+      echo "Required Broker setting missing or duplicated: $expected" >&2
+      return 1
+    }
+  done
+  # These directives could override the validated authentication/TLS policy
+  # or load code/files outside the five fixed mounts.
+  if grep -Eiq '^[[:space:]]*(include_dir|plugin|auth_plugin|global_plugin|connection|address|listener|allow_anonymous|password_file|acl_file|certfile|keyfile)[[:space:]]+' "$file"; then
+    local count
+    count=$(grep -Eic '^[[:space:]]*(listener|allow_anonymous|password_file|acl_file|certfile|keyfile)[[:space:]]+' "$file" || true)
+    [[ $count == 6 ]] || { echo 'Extra security/listener directive refused.' >&2; return 1; }
+    ! grep -Eiq '^[[:space:]]*(include_dir|plugin|auth_plugin|global_plugin|connection|address)[[:space:]]+' "$file" || {
+      echo 'Includes, plugins and bridges are not supported by delegated publishing.' >&2; return 1;
+    }
+  fi
+}
+
+check_certificate() {
+  openssl verify -purpose sslserver -verify_ip "$broker_ip" \
+    -CAfile "$stage/runtime/tls/ca.crt" \
+    "$stage/runtime/tls/fullchain.pem" >/dev/null
+  openssl x509 -in "$stage/runtime/tls/fullchain.pem" -noout -checkend 86400 >/dev/null
+  local cert_key private_key
+  cert_key=$(openssl x509 -in "$stage/runtime/tls/fullchain.pem" -pubkey -noout | openssl sha256)
+  private_key=$(openssl pkey -in "$stage/runtime/tls/privkey.pem" -pubout | openssl sha256)
+  [[ $cert_key == "$private_key" ]] || { echo 'Server certificate and key differ.' >&2; return 1; }
+}
+
+check_candidate() {
+  check_required_config
+  check_certificate
+  local probe="capstone-broker-validate-$$"
+  # Fixed image, no network, host socket, extra volumes, or elevated caps.
+  chown 1883:1883 "$stage/mosquitto/mosquitto.conf" "$stage/mosquitto/acl" \
+    "$stage/runtime/passwords" "$stage/runtime/tls/fullchain.pem" \
+    "$stage/runtime/tls/privkey.pem"
+  chmod 0600 "$stage/mosquitto/acl" "$stage/runtime/passwords" \
+    "$stage/runtime/tls/privkey.pem"
+  docker run -d --name "$probe" --network none --read-only \
+    --tmpfs /mosquitto/data:rw,uid=1883,gid=1883 \
+    --user 1883:1883 --cap-drop ALL --security-opt no-new-privileges:true \
+    --mount "type=bind,src=$stage/mosquitto/mosquitto.conf,dst=/mosquitto/config/mosquitto.conf,readonly" \
+    --mount "type=bind,src=$stage/mosquitto/acl,dst=/mosquitto/config/acl,readonly" \
+    --mount "type=bind,src=$stage/runtime/passwords,dst=/mosquitto/secrets/passwords,readonly" \
+    --mount "type=bind,src=$stage/runtime/tls/fullchain.pem,dst=/mosquitto/secrets/fullchain.pem,readonly" \
+    --mount "type=bind,src=$stage/runtime/tls/privkey.pem,dst=/mosquitto/secrets/privkey.pem,readonly" \
+    "$image" >/dev/null
+  sleep 2
+  if [[ $(docker inspect -f '{{.State.Running}}' "$probe") != true ]]; then
+    docker logs --tail 20 "$probe" >&2 || true
+    docker rm -f "$probe" >/dev/null || true
+    echo 'Isolated Mosquitto validation failed.' >&2
+    return 1
+  fi
+  docker rm -f "$probe" >/dev/null
+}
+
+save_backup() {
+  install -d -m 0700 "$backup_base"
+  backup=$(mktemp -d "$backup_base/change-XXXXXXXX")
+  install -d -m 0700 "$backup/mosquitto" "$backup/runtime" "$backup/runtime/tls"
+  for file in mosquitto/mosquitto.conf mosquitto/acl runtime/passwords \
+    runtime/tls/fullchain.pem runtime/tls/privkey.pem runtime/tls/ca.crt; do
+    cp -a "$live/$file" "$backup/$file"
+  done
+  if [[ $rotation == 1 ]]; then
+    cp -a "$root_ca/ca.key" "$backup/ca.key"
+    cp -a "$root_ca/ca.crt" "$backup/ca.crt"
+    cp -a "$private/ca.key" "$backup/private-ca.key"
+    cp -a "$private/ca.crt" "$backup/private-ca.crt"
+    cp -a /home/ning292/.config/cloud-ems/ca.crt "$backup/client-ca.crt"
+  fi
+}
+
+publish_stage() {
+  check_candidate
+  save_backup
+  changed=1
+  for file in mosquitto/mosquitto.conf mosquitto/acl runtime/passwords \
+    runtime/tls/fullchain.pem runtime/tls/privkey.pem runtime/tls/ca.crt; do
+    # Preserve existing bind-mount inodes and their owner/ACL/mode.
+    cat "$stage/$file" > "$live/$file"
+  done
+  docker restart "$broker" >/dev/null || docker start "$broker" >/dev/null
+  health
+  if [[ $rotation == 1 ]]; then
+    cat "$stage/next-ca.key" > "$root_ca/ca.key"
+    cat "$stage/runtime/tls/ca.crt" > "$root_ca/ca.crt"
+    install -o ning292 -g ning292 -m 0600 "$root_ca/ca.key" "$private/ca.key"
+    install -o ning292 -g ning292 -m 0644 "$root_ca/ca.crt" "$private/ca.crt"
+    install -o ning292 -g ning292 -m 0644 "$root_ca/ca.crt" \
+      /home/ning292/.config/cloud-ems/ca.crt
+  fi
+  changed=0
+  echo "Broker published and TLS verified. Root backup: $backup"
+}
+
+case "$action" in
+  status)
+    [[ $# == 0 ]] || usage
+    docker inspect -f 'Broker: {{.State.Status}}; image: {{.Config.Image}}' "$broker"
+    ;;
+  logs)
+    [[ $# == 0 ]] || usage
+    docker logs --tail 100 "$broker"
+    ;;
+  start|restart|reload|stop)
+    [[ $# == 0 ]] || usage
+    if [[ $action == stop ]]; then
+      docker stop "$broker" >/dev/null
+      echo 'Broker stopped.'
+    elif [[ $action == reload ]]; then
+      running || { echo 'Broker is stopped.' >&2; exit 1; }
+      make_stage
+      check_candidate
+      docker kill --signal=HUP "$broker" >/dev/null
+      health
+      echo 'Broker reloaded and TLS verified.'
+    else
+      docker "$action" "$broker" >/dev/null
+      health
+      echo "Broker $action completed; TLS verified."
+    fi
+    ;;
+  publish)
+    [[ $# == 0 ]] || usage
+    make_stage
+    copy_user_file "$repo/deploy/mosquitto/mosquitto.conf" "$stage/mosquitto/mosquitto.conf" 65536
+    copy_user_file "$repo/deploy/mosquitto/acl" "$stage/mosquitto/acl" 262144
+    publish_stage
+    ;;
+  account)
+    [[ $# == 2 ]] || usage
+    operation=$1 account=$2
+    [[ $operation == set || $operation == delete ]] || usage
+    [[ $account =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo 'Invalid MQTT username.' >&2; exit 2; }
+    make_stage
+    current=$stage/runtime/passwords
+    awk -F: -v name="$account" '$1 != name' "$current" > "$stage/passwords-new"
+    if [[ $operation == set ]]; then
+      copy_user_file "$private/account-password" "$stage/account-password" 256
+      password=$(cat "$stage/account-password")
+      [[ ${#password} -ge 12 && ${#password} -le 128 && $password != *:* && $password != *$'\n'* ]] || {
+        echo 'Password must be 12-128 characters without colon or newline.' >&2; exit 1;
+      }
+      printf '%s:%s\n' "$account" "$password" > "$stage/new-account"
+      unset password
+      docker run --rm --network none --user 0:0 \
+        --cap-drop ALL --security-opt no-new-privileges:true \
+        --mount "type=bind,src=$stage/new-account,dst=/tmp/passwords" \
+        --entrypoint mosquitto_passwd "$image" -U /tmp/passwords
+      cat "$stage/new-account" >> "$stage/passwords-new"
+      rm -f "$stage/new-account"
+    else
+      awk -F: -v name="$account" '$1 == name { found=1 } END { exit !found }' "$current" || {
+        echo 'Account does not exist.' >&2; exit 1;
+      }
+    fi
+    cat "$stage/passwords-new" > "$current"
+    rm -f "$stage/passwords-new"
+    publish_stage
+    ;;
+  cert)
+    [[ $# == 1 && $1 == deploy ]] || usage
+    make_stage
+    copy_user_file "$repo/deploy/runtime/tls/fullchain.pem" "$stage/runtime/tls/fullchain.pem" 65536
+    copy_user_file "$repo/deploy/runtime/tls/privkey.pem" "$stage/runtime/tls/privkey.pem" 16384
+    publish_stage
+    ;;
+  ca)
+    [[ $# == 2 && $1 == rotate && $2 == --clients-ready ]] || usage
+    rotation=1
+    make_stage
+    copy_user_file "$private/next-ca.crt" "$stage/runtime/tls/ca.crt" 65536
+    copy_user_file "$private/next-ca.key" "$stage/next-ca.key" 16384
+    copy_user_file "$repo/deploy/runtime/tls/fullchain.pem" "$stage/runtime/tls/fullchain.pem" 65536
+    copy_user_file "$repo/deploy/runtime/tls/privkey.pem" "$stage/runtime/tls/privkey.pem" 16384
+    [[ $(sha256sum "$stage/runtime/tls/ca.crt" | cut -d' ' -f1) != \
+       $(sha256sum "$live/runtime/tls/ca.crt" | cut -d' ' -f1) ]] || {
+      echo 'New CA is identical to the live CA.' >&2; exit 1;
+    }
+    new_pub=$(openssl pkey -in "$stage/next-ca.key" -pubout | openssl sha256)
+    ca_pub=$(openssl x509 -in "$stage/runtime/tls/ca.crt" -pubkey -noout | openssl sha256)
+    [[ $new_pub == "$ca_pub" ]] || { echo 'New CA certificate and key differ.' >&2; exit 1; }
+    openssl x509 -in "$stage/runtime/tls/ca.crt" -noout -ext basicConstraints | grep -q 'CA:TRUE' || {
+      echo 'New certificate is not a CA.' >&2; exit 1;
+    }
+    # The operator must record this exact new fingerprint after distributing
+    # trust to clients. This explicit file prevents accidental CA changes.
+    copy_user_file "$private/clients-ready-ca.sha256" "$stage/clients-ready-ca.sha256" 128
+    attested=$(cat "$stage/clients-ready-ca.sha256")
+    actual=$(sha256sum "$stage/runtime/tls/ca.crt" | cut -d' ' -f1)
+    [[ $attested =~ ^[0-9a-f]{64}$ && $attested == "$actual" ]] || {
+      echo 'Client-trust attestation does not match the new CA.' >&2; exit 1;
+    }
+    publish_stage
+    ;;
+  *) usage ;;
+esac

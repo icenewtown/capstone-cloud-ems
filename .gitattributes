@@ -3,3 +3,5 @@
 *.yaml text eol=lf
 *.conf text eol=lf
 deploy/mosquitto/acl text eol=lf
+ops/capstone-brokerctl text eol=lf
+deploy/sudoers.d/capstone-broker text eol=lf
