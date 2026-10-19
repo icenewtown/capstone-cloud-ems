@@ -1,0 +1,6 @@
+# Incremental update path for the ECS rootless daemon when the base image is
+# already imported locally and ECS cannot reach Docker Hub. The EMS application
+# image is the base; this never rebuilds or touches the Mosquitto service.
+FROM cloud-ems-mqtt:dev
+WORKDIR /app
+COPY mqtt_ems.py mqtt_probe.py mqtt_selftest.py mqtt_transport.py ./
