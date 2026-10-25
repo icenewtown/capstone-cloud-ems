@@ -9,3 +9,5 @@ deploy/runtime/
 *.key
 *.crt
 desktop.ini
+
+!deploy/ca.crt

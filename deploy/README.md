@@ -1,6 +1,6 @@
 # Broker deployment handoff
 
-## Current provisioning status (verified 2026-10-19)
+## Current provisioning status (verified 2026-10-25)
 
 - Private repository: `https://github.com/icenewtown/capstone-cloud-ems`.
 - ECS: Ubuntu 26.04 at `120.55.184.134`; Home Assistant remains on the existing host Docker daemon.
@@ -8,12 +8,21 @@
 - Mosquitto runs as a non-root container in the owner-managed host Docker daemon. Home Assistant uses the same daemon but is outside the delegated Broker command. `ning292` can operate only the root-owned `/usr/local/sbin/capstone-brokerctl` through the exact `/etc/sudoers.d/ning292-capstone-broker` rule; she is not in the host `docker` group and cannot use general sudo or the host Docker CLI. Compose, image, mounts and host port remain owner-managed.
 - TLS with the public-IP SAN, username/password authentication, per-device ACLs, and port 8883 are configured. The local CA certificate is `deploy/ca.crt`; it is public material and is not a private key.
 - ECS-side smoke tests pass for device telemetry to EMS, EMS command to device, device command-publish denial, and anonymous-publish denial.
-- The security group was updated to allow TCP 8883 from `61.6.126.50/32` and `218.208.8.121/32`. Recheck from one of those actual source networks before claiming public reachability. The ECS itself cannot connect to its own public IP `120.55.184.134:8883`; loopback TLS verification succeeds with explicit `-verify_ip 120.55.184.134`.
+- The security group allows TCP 8883 from `61.6.126.50/32`, `218.208.8.121/32`, and `161.142.117.154/32`; the last `/32` rule was added on 2026-10-25 for ESP32 testing. External reachability must still be tested from that actual source network. Recheck from one of those actual source networks before claiming public reachability. The ECS itself cannot connect to its own public IP `120.55.184.134:8883`; loopback TLS verification succeeds with explicit `-verify_ip 120.55.184.134`.
 - Teammate account `ning292` has a dedicated SSH login, rootless Docker daemon, and a writable checkout under `/home/ning292/apps/cloud-ems`. The checkout was clean at `88b8829` during the 2026-10-19 delegation test. Her only sudo permission is the fixed Broker management command. The existing CA private key is copied to her 0700 private directory as a 0600 file; the original remains under `/root`. No CA rotation occurred.
 - The broker now has a separate `emsdev-ning292` MQTT account: it can read existing telemetry/ack/status and read/write `capstone/v1/dev-ning292/#` and `capstone/dev/ning292/#`, but cannot publish commands to other device topics. Its private credential is in `/home/ning292/.config/cloud-ems/mqtt-dev.env` (mode 0600), and the public CA is in the same directory. `ops/grant-ning292-mqtt-dev-access.sh` retains a root-only backup and reloads ACL/password data without restarting Home Assistant. The positive test-topic and negative command-permission checks passed.
 - Delegated acceptance passed: status, a no-op test configuration publish, restart, MQTT account add/remove, invalid configuration rejection with unchanged live file, and TLS. Home Assistant remained running. Root transaction backups are under `/root/capstone-mqtt-admin-backups`. Positive server-certificate replacement and CA rotation were not performed. See [BROKER_ADMIN_HANDOFF.md](BROKER_ADMIN_HANDOFF.md) for the exact commands, scope, certificate procedure and CA-rotation gate.
 - Confirm `ning292` has GitHub write access before she pushes changes. Her ECS deploy key is a separate read-only repository key. Do not share the `emsdev` account or private keys.
 
+### ESP32 onboarding: `esp32-002` (zhang chenghao)
+
+- Broker endpoint: `120.55.184.134:8883` over MQTT/TLS. Validate the server certificate chain and IP identity `120.55.184.134`; never disable certificate verification.
+- Public CA: [`deploy/ca.crt`](ca.crt) in this private repository. This is public trust material; no CA private key is included. SHA-256 fingerprint: `C1:C7:2F:6C:C4:BB:F9:EF:73:F3:74:0D:4C:42:5C:B6:4B:74:4A:1F:BD:09:9F:98:BD:E1:93:E8:8F:82:5C:A1`.
+- Device ID and MQTT username: `esp32-002`. Use its separately provisioned password, delivered through a private channel. Never put passwords or private keys in GitHub, firmware source, README, or chat.
+- Publish to `capstone/v1/esp32-002/telemetry`, `capstone/v1/esp32-002/ack`, and `capstone/v1/esp32-002/status`; subscribe only to `capstone/v1/esp32-002/command`. The existing Broker ACL pattern scopes these topics by matching the username to the device ID. Do not broaden it or change `esp32-001` rules.
+- Telemetry JSON uses the fields in `cloud_ems_python/mqtt_ems.py`: `schema_version` (1), `device_id`, `sequence`, `timestamp_utc`, `soc_pct`, `vbus_v`, `ibat_a`, `pgen_w`, `pload_w`, and `faults`. See [the MQTT contract](../docs/mqtt-contract.md).
+- The intended source is `161.142.117.154/32`. An additional ECS security-group allow rule now permits this source to inbound TCP 8883; all pre-existing rules remain unchanged. If its egress IP changes, verify and update the `/32` rule.
+- As of 2026-10-25, the CA fingerprint matches the live Broker CA, and the `esp32-002` account was provisioned. Server-local tests passed for TLS/IP identity, authenticated connection, own command subscription, own telemetry publish, denial of publishing to `esp32-001` telemetry, and anonymous rejection. A separate isolated Broker copy using the current ACL confirmed that `esp32-002` received its own synthetic command and did not receive a synthetic `esp32-001` command when subscribed to both topics; no command was sent through the live Broker. The source-IP security-group rule is installed; external TLS/ACL tests from `161.142.117.154` remain pending. Firmware upload/reconnect is not yet tested. No EMS MQTT service is deployed on ECS; this onboarding does not enable real control commands.
 The runbook below describes the reproducible setup and account lifecycle. Items already provisioned above do not need to be repeated.
 
 ## Server owner checklist
