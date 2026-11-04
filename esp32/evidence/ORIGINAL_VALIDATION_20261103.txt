@@ -1,0 +1,18 @@
+Validation performed 2026-11-03
+
+TARGET BUILD PASSED
+FQBN esp32:esp32:esp32
+Arduino-ESP32 3.3.10
+PubSubClient 2.8
+ArduinoJson 7.4.2
+Arduino CLI 1.5.2-rc.1
+Test placeholders used for local secret headers; no real credentials bundled.
+Sketch uses 726729 bytes (55%) of program storage space. Maximum is 1310720 bytes.
+Global variables use 67964 bytes (20%) of dynamic memory, leaving 259716 bytes for local variables. Maximum is 327680 bytes.
+
+HOST CHECKS PASSED
+46 validation groups and 10000 bounded random payloads under AddressSanitizer and UndefinedBehaviorSanitizer. LeakSanitizer disabled because the environment runs under ptrace.
+Python sender compiled/imported; generated UTC/15-second TTL checked.
+
+NOT VERIFIED
+No upload to the user board; no actual broker login, command delivery or ACK receipt; no power hardware execution.

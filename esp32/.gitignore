@@ -1,0 +1,16 @@
+# 本地私密配置
+**/wifi_secrets.h
+**/mqtt_secrets.h
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+# 覆盖仓库根目录 *.crt 忽略规则；只保留公共 CA
+!certs/ca.crt
+__pycache__/
+*.pyc
+.venv/
+build/
+local-build/
+logs/

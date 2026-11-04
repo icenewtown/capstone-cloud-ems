@@ -1,0 +1,259 @@
+{
+  "prepared_date": "2026-11-04",
+  "timezone": "Asia/Shanghai",
+  "scope": "ESP32 Arduino application and communication test sources; no real credentials",
+  "files": [
+    {
+      "source": "sketch1_oct26b/sketch1_oct26b.ino",
+      "destination": "esp32/firmware/sketch1_oct26b/sketch1_oct26b.ino",
+      "code_id": "ESP-00",
+      "purpose": "最小启动与电脑调试串口计数测试",
+      "source_sha256": "d18ba26855e2d3e72a80114383b6f8f27b2e8c1c48237fd62dbc6a07449b4410",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "40733954c73b6394411a6f37b041986ad7e852e50f4160acc7ed6f4d684aa04d"
+    },
+    {
+      "source": "capstone_wifi_test/capstone_wifi_test.ino",
+      "destination": "esp32/firmware/capstone_wifi_test/capstone_wifi_test.ino",
+      "code_id": "ESP-01",
+      "purpose": "Wi-Fi 接入、状态及 15 秒重连测试",
+      "source_sha256": "efda5100109f564bf488d1879bca8f719304872cfd337848dbbfd58e5c18468d",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "9b08a2e8ce592542da2368453157a208de3e0e0d1c9b76ca0df9d25a6b6fe8ec"
+    },
+    {
+      "source": "capstone_time_test/capstone_time_test.ino",
+      "destination": "esp32/firmware/capstone_time_test/capstone_time_test.ino",
+      "code_id": "ESP-02",
+      "purpose": "Wi-Fi 与 NTP UTC 校时测试",
+      "source_sha256": "e1bb39c68f227e90e7269a6f14bf3220ccae334096e350475bdf966f2e09f48a",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "37f5adcd611684cc786b670c74b91caca8baeb872b184c9f54a9ea5daeaa8206"
+    },
+    {
+      "source": "capstone_mqtt_test/capstone_mqtt_test.ino",
+      "destination": "esp32/firmware/capstone_mqtt_test/capstone_mqtt_test.ino",
+      "code_id": "ESP-03",
+      "purpose": "MQTT/TLS 上下行联通性与状态测试",
+      "source_sha256": "951e8b0706546fad0745241666345409c8b1829dafb317b3b5238b868ccc3ff3",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "bf6dafff02b4181512c8630fe5d3b4065210742bac9e43029c7852c8f6797eac"
+    },
+    {
+      "source": "capstone_mqtt_test/broker_ca.h",
+      "destination": "esp32/firmware/capstone_mqtt_test/broker_ca.h",
+      "code_id": "ESP-03-CA",
+      "purpose": "MQTT TLS 公共 CA 信任证书；不是私钥",
+      "source_sha256": "53036b4804286b3fb202cfb2acee394b5e7185880e9a8d6e8206fe18b4d66765",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "5457b83d1f3fd8e66e971f542f74fee170a4a57160a2ed47c1a609f6c57a1c22"
+    },
+    {
+      "source": "capstone_mqtt_test_copy/capstone_mqtt_test_copy.ino",
+      "destination": "esp32/firmware/capstone_mqtt_test_copy/capstone_mqtt_test_copy.ino",
+      "code_id": "ESP-04",
+      "purpose": "每秒模拟遥测与 MQTT 下行打印测试",
+      "source_sha256": "86aff90fa617ffcbd41107028ad6886188fe0d23fcd79a5525792a966a9bab68",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "dcff5dfd316f1eaaf71cc606710d84360b6bacc9dd7b436b94202b6f7a493d58"
+    },
+    {
+      "source": "capstone_mqtt_test_copy/broker_ca.h",
+      "destination": "esp32/firmware/capstone_mqtt_test_copy/broker_ca.h",
+      "code_id": "ESP-04-CA",
+      "purpose": "MQTT TLS 公共 CA 信任证书；不是私钥",
+      "source_sha256": "53036b4804286b3fb202cfb2acee394b5e7185880e9a8d6e8206fe18b4d66765",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "353d5e4900b61afa84cc0ef513fe42a9b2e522cdb49cc06d098c6497fb91f231"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/capstone_mqtt_ack_test/capstone_mqtt_ack_test.ino",
+      "destination": "esp32/firmware/capstone_mqtt_ack_test/capstone_mqtt_ack_test.ino",
+      "code_id": "ESP-05",
+      "purpose": "指令校验、去重、ACK、NVS 序号和模拟遥测",
+      "source_sha256": "75757b90db7723e58caa4f359f3df1c4ef7dffb48bec990a0530a399c2bd916a",
+      "changes": "新增用途注释；更新相对路径或增加接入点注释",
+      "uploaded_sha256": "f3590329779a874c01da7f07b8d68d1493d12e733a1930e371c52b6714a52b12"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/capstone_mqtt_ack_test/broker_ca.h",
+      "destination": "esp32/firmware/capstone_mqtt_ack_test/broker_ca.h",
+      "code_id": "ESP-05-CA",
+      "purpose": "MQTT TLS 公共 CA 信任证书；不是私钥",
+      "source_sha256": "53036b4804286b3fb202cfb2acee394b5e7185880e9a8d6e8206fe18b4d66765",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "5869bbf7a0cdb326e92a72e88449bd3d4d83463b5f555bf6bad3f01cd44c145b"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/capstone_mqtt_ack_test/ack_extension.h",
+      "destination": "esp32/firmware/capstone_mqtt_ack_test/ack_extension.h",
+      "code_id": "ESP-05-ACK",
+      "purpose": "指令处理、模拟接受、ACK 队列与跨重启遥测序号",
+      "source_sha256": "b13090e699515c49467eb3bcc9ad7238257177837f78547114bd1ce34681b970",
+      "changes": "新增用途注释；更新相对路径或增加接入点注释",
+      "uploaded_sha256": "ea4ead4778272b57f75fae2571dd14ad7e1d7fb4c6acee188070d4ea0dc47c4b"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/capstone_mqtt_ack_test/command_validation.h",
+      "destination": "esp32/firmware/capstone_mqtt_ack_test/command_validation.h",
+      "code_id": "ESP-05-VALIDATE",
+      "purpose": "严格 JSON、设备/方向/功率/时效/启动校验与 RAM 去重",
+      "source_sha256": "f15d9d7be3763aab2794f5bb99ca7a9f244a8835ba3e7f986a9fd679622b51e1",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "0f68e4b96800db962877dfcfae0164a3617d426fb697cb3ffbaa0006cccf86e3"
+    },
+    {
+      "source": "mqtt_telemetry_sim.py",
+      "destination": "esp32/tools/telemetry_sim/mqtt_telemetry_sim.py",
+      "code_id": "PC-01",
+      "purpose": "电脑模拟节点遥测发布器；不运行在 ESP32 上",
+      "source_sha256": "f312f7a9c97fe0a70e59058ba499b586a0dd902e067ed6cfdfadac1139b928db",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "1c3c30671017ace39f6b1bed07a653035ad31339b0426f1e643559ecf7f83acc"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/mqtt_command_test.py",
+      "destination": "esp32/tools/command_ack/mqtt_command_test.py",
+      "code_id": "PC-02",
+      "purpose": "向 mock 固件发送指令并订阅核对 ACK；不运行在 ESP32 上",
+      "source_sha256": "a25218cd426b9617b05ba2657067078b775cfd501a3c4339fac486014e29cbaa",
+      "changes": "新增用途注释",
+      "uploaded_sha256": "19c5a939ce696fbc1a3782577cb2ee980ae25a8bfb281f4075833151eeaf7835"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/tests/test_validation.cpp",
+      "destination": "esp32/tests/test_validation.cpp",
+      "code_id": "TEST-01",
+      "purpose": "主机端指令校验/去重断言与 10000 个随机输入",
+      "source_sha256": "3145ecaaa67893492ea5340b1993311c37673a8ff931b044e842050918617d72",
+      "changes": "新增用途注释；更新相对路径或增加接入点注释",
+      "uploaded_sha256": "543bdfc9055365e089f495b0835bbcefe3e210a17b6ff91f9e40fc1e6d36c92f"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/COMMAND_ACK_PROTOCOL.md",
+      "destination": "esp32/docs/COMMAND_ACK_PROTOCOL.md",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "5bf056f22179005d3ea5799c705638bea421821b8c3c4a87ad13b0846e209449",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "5bf056f22179005d3ea5799c705638bea421821b8c3c4a87ad13b0846e209449"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/VALIDATION.txt",
+      "destination": "esp32/evidence/ORIGINAL_VALIDATION_20261103.txt",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "6b77b00d9a211678f23905da10ac20da67e69797a7e6352c27ebfed9d1181c44",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "6b77b00d9a211678f23905da10ac20da67e69797a7e6352c27ebfed9d1181c44"
+    },
+    {
+      "source": "ca.crt",
+      "destination": "esp32/certs/ca.crt",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "045d222bae91faada41b588ec3c0ac6f117379fb78f3ac3afb3cdf0e3d9bbb0b",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "045d222bae91faada41b588ec3c0ac6f117379fb78f3ac3afb3cdf0e3d9bbb0b"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/logs/command-ack-20261104T064308Z-b98b92.jsonl",
+      "destination": "esp32/evidence/command_ack/command-ack-20261104T064308Z-b98b92.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "a88543702c7a24b74b04361097472d36fc6ade6ec81ffc2b2fbdbcb1c4c17669",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "bf94c87424763f8f616c42a9f254a30cb7e1b5cdb9a343cbb6368c7ae5f0580e"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/logs/command-ack-20261104T064445Z-23c7cf.jsonl",
+      "destination": "esp32/evidence/command_ack/command-ack-20261104T064445Z-23c7cf.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "f7a2ab6064c89c8110f2f5c9dc5cfda8317c9f1f536f6006f2ee3d85800ec3ce",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "cd0d86ce2034c839cec8a597054c50c2de960b7c49fa2b317da70d0f604eb3ec"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/logs/command-ack-20261104T065155Z-0f17fc.jsonl",
+      "destination": "esp32/evidence/command_ack/command-ack-20261104T065155Z-0f17fc.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "9e451de4b8e370c0ff5f04acb4596a4a3cbaae6719a7a3445f576eca0b984e18",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "f1b3671e311f5a2ecd292bd07dee88c3df7109a8295465e5dc3c7920754b236a"
+    },
+    {
+      "source": "capstone_mqtt_ack_package/logs/command-ack-20261104T065250Z-a82c55.jsonl",
+      "destination": "esp32/evidence/command_ack/command-ack-20261104T065250Z-a82c55.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "a84b57db2e35a26396bc3ccb7b3053c884f85bb19ddb5df09e571af71c6cfa82",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "8bf5aeffd873298a64310dddf06c62e0b2cd1ce1e5d3618a6464c9e6502a031b"
+    },
+    {
+      "source": "mqtt_sim/logs/esp32-001-20261103T123331Z-ea531b.jsonl",
+      "destination": "esp32/evidence/telemetry_sim/esp32-001-20261103T123331Z-ea531b.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "0e1e60ec1905d2d1b54ac371500d1d6bbb410063432942ebee1ad7e723b02878",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "a1de55c1969e5645acc8e28e688f4e916f79761256373b944e3cf0a0d089c32d"
+    },
+    {
+      "source": "mqtt_sim/logs/esp32-001-20261103T125502Z-2da421.jsonl",
+      "destination": "esp32/evidence/telemetry_sim/esp32-001-20261103T125502Z-2da421.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "1ad96833fb9ee1fd78662242216a0ed480408666f5adc33adc05d50f0601421d",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "f0972a63fc3d1584c263413f89ab3753efd9ed515d51634d2fd60007727aec49"
+    },
+    {
+      "source": "mqtt_sim/logs/esp32-001-20261103T130648Z-cbc4fb.jsonl",
+      "destination": "esp32/evidence/telemetry_sim/esp32-001-20261103T130648Z-cbc4fb.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "ae7d779f04defa235f2865839cdc05c957ca603b2634c79d1d30fc285dfb7fa0",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "ef71f0662933839dfa78adcc1706ae47cc21e53415c6c3f44592e163820efde1"
+    },
+    {
+      "source": "mqtt_sim/logs/esp32-002-pc-test-20261103T123006Z-505335.jsonl",
+      "destination": "esp32/evidence/telemetry_sim/esp32-002-pc-test-20261103T123006Z-505335.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "2454b6d4e6db34730515e2a237812e918081059afbef03ed5d7a7f15ad69c4e3",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "dd3d9d76d1da3e496e299c6b19bae4e68733e81cbad3f9fa874e967b2bba075c"
+    },
+    {
+      "source": "mqtt_sim/logs/esp32-002-pc-test-20261103T125404Z-805a78.jsonl",
+      "destination": "esp32/evidence/telemetry_sim/esp32-002-pc-test-20261103T125404Z-805a78.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "a293ecee411bb351fcad4a253d632bcbeeb91b9565355cfb97538777f04e3542",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "3dc078498420d457fad21f7a9efb45799d4363c2558c01a4b328c3c48e36245c"
+    },
+    {
+      "source": "mqtt_sim/logs/esp32-002-pc-test-20261103T130720Z-0faf3a.jsonl",
+      "destination": "esp32/evidence/telemetry_sim/esp32-002-pc-test-20261103T130720Z-0faf3a.jsonl",
+      "code_id": null,
+      "purpose": null,
+      "source_sha256": "436b677d7603378b4dbd9153c27dde619a631df62a38a613f0dd4b4e51efa840",
+      "changes": "文本换行统一为 LF",
+      "uploaded_sha256": "271a34375e6be2bdd8d591f2e31679d5a14ae23032feadbb61ece02edb01cfd7"
+    },
+    {
+      "source": "mqtt_sim/mqtt_telemetry_sim.py",
+      "destination": "esp32/tools/telemetry_sim/mqtt_telemetry_sim.py",
+      "code_id": "PC-01",
+      "purpose": "与根目录模拟器完全相同，合并收录",
+      "source_sha256": "f312f7a9c97fe0a70e59058ba499b586a0dd902e067ed6cfdfadac1139b928db",
+      "changes": "重复源文件合并",
+      "uploaded_sha256": "1c3c30671017ace39f6b1bed07a653035ad31339b0426f1e643559ecf7f83acc"
+    }
+  ]
+}
