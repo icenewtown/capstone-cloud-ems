@@ -18,3 +18,13 @@ topic read capstone/v1/+/ack
 topic read capstone/v1/+/status
 topic readwrite capstone/v1/dev-ning292/#
 topic readwrite capstone/dev/ning292/#
+# Temporary desktop MQTT client for two-node ACK loop testing.
+user esp32-002-pc-test
+topic read capstone/v1/esp32-001/telemetry
+topic read capstone/v1/esp32-001/status
+topic read capstone/v1/esp32-001/ack
+topic readwrite capstone/v1/esp32-001/command
+topic read capstone/v1/esp32-002/telemetry
+topic read capstone/v1/esp32-002/status
+topic read capstone/v1/esp32-002/ack
+topic readwrite capstone/v1/esp32-002/command
