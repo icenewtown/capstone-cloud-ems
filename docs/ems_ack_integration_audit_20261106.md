@@ -6,7 +6,7 @@
 
 同学在 `/home/ning292/cloud_ems_mqtt_codex_20261019/cloud_ems_python/mqtt_ems.py` 实现了待确认指令、`command_id`/`boot_id` ACK 关联和超时处理，该目录没有 Git，审计开始时也没有部署到运行中的 EMS。11 月 6 日 15:24 已将审计版部署到 `emsdev`，command 保持关闭。她的 `cloud-ems-mqtt:dev` 镜像创建于 10 月 19 日，早于 11 月 5 日的源码修改；线上 `cloud-ems-ecs` 属于另一 Docker daemon（用户 `emsdev`），镜像为 `cloud-ems-ecs:8aa8529`。
 
-生产 EMS 在审计前及 15:24 首次更新后均配置为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:pending-node-3`、`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0`。当时日志明确显示等待 `pending-node-3` 遥测，没有生产决策、command PUBACK 或 node1 ACK。15:28 经用户确认，映射已更新为 `3:esp32-003`，但两个设备的实时遥测仍缺失。node1 的 status 能到达，但 11 月 6 日 06:00–06:46（UTC）出现 2373 条重复或乱序遥测告警，另有过期遥测。生产链路在有效三节点遥测与 EMS 发布两处受阻。
+生产 EMS 在审计前及 15:24 首次更新后均配置为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:pending-node-3`、`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0`。常驻生产容器当时的日志显示等待 `pending-node-3` 遥测，没有该容器的生产决策、command PUBACK 或 node1 ACK。但后来审计发现 `ning292` 另起的测试 EMS 实例曾对真实 Broker 的设备 Topic 发布大量 command；详见下文。15:28 经用户确认，映射已更新为 `3:esp32-003`，但两个设备的实时遥测仍缺失。node1 的 status 能到达，但 11 月 6 日 06:00–06:46（UTC）出现 2373 条重复或乱序遥测告警，另有过期遥测。生产链路在有效三节点遥测与 EMS 发布两处受阻。
 
 ## 时间轴
 
@@ -32,7 +32,7 @@
 2. 线上 EMS 原先映射 `pending-node-3`，该错误已于 15:28 修正为 `esp32-003`。算法仍要求三节点均有新鲜遥测；15:29 的采样窗口缺少 node1 和 node3，故不能生成决策。
 3. node1 遥测的 `sequence` 若不大于上次值会被忽略；时间戳超过 `MQTT_STALE_AFTER_S=5` 秒亦被忽略。status 日志不能替代遥测有效性的证据。
 4. 新版源码原先用全部 256 条记录作为容量上限，已完成 ACK 的记录仍保留 300 秒；每秒两条指令时约 128 秒会抑制新指令。独立工作树已改为只统计待确认记录，定向测试先复现失败、修正后通过。
-5. 即使有决策，线上 `MQTT_COMMANDS_ENABLED=false`，只会记录 dry run；当前还设置功率上限 0，不能直接开启真实 command 发布。
+5. 常驻线上容器 `MQTT_COMMANDS_ENABLED=false`，只会记录 dry run；当前还设置功率上限 0。此限制不约束同一服务器上另起的测试 EMS 实例：同学的独立测试日志证明这些实例曾向真实 Broker 发布 command。
 6. 旧线上 ACK 处理只记录收到的字段，不维护 pending-command 关联。旧日志中的 ACK 不足以证明对应某条 EMS 指令。
 
 ## 隔离复现
@@ -62,3 +62,17 @@ Docker 和日志能证明账户、容器及消息事件，不能确认某条客�
 ## 第三节点映射及实时采样（15:28–15:29）
 
 用户确认第三节点为 `esp32-003` 后，生产 EMS 重建为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:esp32-003`。`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0` 保持不变；订阅被 Broker 接受。10 秒只读订阅采样收到 `esp32-002` 遥测 10 条（最近 5 条时间戳年龄约 1.29–2.71 秒，序号递增），`esp32-001` 和 `esp32-003` 为 0。该结果只描述这一采样窗口，不能推断设备全天状态。Broker 记录 node1 电脑模拟客户端在 15:25:17 因 keepalive 超时断开；当天未找到 `esp32-003` 的登录记录。
+
+## 补充发现：独立测试 EMS 曾向真实 Broker 发布指令
+
+重新审计 `ning292` 目录下的 `ack-*` 日志后，必须更正“服务器没有任何指令发布”的宽泛说法。该说法只适用于当时核查的常驻 `cloud-ems-ecs` 容器，不适用于另起的测试实例。以下日志均记录连接 `120.55.184.134:8883`，TCP 路由为 `127.0.0.1`，TLS 主机验证开启；时间由日志 UTC 转为马来西亚时间。
+
+| 测试日志 | Broker command PUBACK | 时间范围（UTC+8） | 目标 Topic | 设备 ACK 日志 |
+| --- | ---: | --- | --- | ---: |
+| `ack-step2-ems.log` | 142 | 11 月 5 日 19:24:44–19:25:55 | `esp32-001`、`esp32-002-pc-test` | 0 |
+| `ack-step3-ems.log` | 128 | 11 月 5 日 19:34:16–20:06:11 | 主要为 `esp32-001`、`esp32-002-pc-test`，末尾有 2 条至 `esp32-002` | 0 |
+| `ack-delay-20261105-ems.log` | 762 | 11 月 5 日 23:24:30–23:38:14 | `esp32-001`、`esp32-002` | 0 |
+| `ack-delay-live-20261105-ems.log` | 1874 | 11 月 5 日 23:51:23–11 月 6 日 00:09:50 | `esp32-001`、`esp32-002` | 0 |
+| `ack-timeout-late-ems.log` | 4846 | 11 月 5 日 23:14:34–11 月 6 日 14:23:33 | `esp32-001`、`esp32-002` | 0 |
+
+这些文件可能记录重叠测试，**不可把计数相加**。原始日志仍位于 `ning292` 私有目录；其 SHA-256、首末事件和计数见 `evidence/teammate_live_command_audit_20261106.txt`。Broker PUBACK 只证明 Broker 接受发布，不能证明 ESP32 订阅、接收、回 ACK 或 STM32 执行。上述测试日志没有设备 ACK 记录。当前常驻生产 EMS 仍保持 command 关闭。
