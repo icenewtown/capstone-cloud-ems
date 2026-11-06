@@ -1,0 +1,23 @@
+Source: ning292 local test-EMS logs. Log timestamps interpreted as UTC and converted to UTC+8.
+Do not sum counts across files: tests overlap and logs may contain rotations/copies.
+Broker PUBACK proves Broker accepted a PUBLISH; it does not prove delivery, device ACK or hardware execution.
+
+ack-step2-ems.log sha256=1a8913f7376c52f3e532ba4d47f354d68af37dbb0ca2b66c96a3d01751c4f9d8 publish_puback=142 device_ack_log=0
+  first=2026-11-05 19:24:44 MYT capstone/v1/esp32-001/command
+  last=2026-11-05 19:25:55 MYT capstone/v1/esp32-002-pc-test/command
+
+ack-step3-ems.log sha256=5a43c6c693d779fade76b739dadc9bdfc35d9d3aa7dcbc0996a36963af512b29 publish_puback=128 device_ack_log=0
+  first=2026-11-05 19:34:16 MYT capstone/v1/esp32-001/command
+  last=2026-11-05 20:06:11 MYT capstone/v1/esp32-002/command
+
+ack-delay-20261105-ems.log sha256=b7f8f5fe6c9eb25691be8611a64ed5a84c25d3e8d1cc43275a401e841869b38d publish_puback=762 device_ack_log=0
+  first=2026-11-05 23:24:30 MYT capstone/v1/esp32-001/command
+  last=2026-11-05 23:38:14 MYT capstone/v1/esp32-002/command
+
+ack-delay-live-20261105-ems.log sha256=511f75b82bb02d5b23ec36aade0e47868d21c2edc511d26f795276ce4d5c6dd4 publish_puback=1874 device_ack_log=0
+  first=2026-11-05 23:51:23 MYT capstone/v1/esp32-001/command
+  last=2026-11-06 00:09:50 MYT capstone/v1/esp32-002/command
+
+ack-timeout-late-ems.log sha256=8487d21efe16319ccad6d544d39c09c12f90db88f3fe36fe3e4749a0d0074f46 publish_puback=4846 device_ack_log=0
+  first=2026-11-05 23:14:34 MYT capstone/v1/esp32-001/command
+  last=2026-11-06 14:23:33 MYT capstone/v1/esp32-002/command
