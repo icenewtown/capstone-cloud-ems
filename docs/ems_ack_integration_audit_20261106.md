@@ -1,0 +1,52 @@
+# EMS 指令与 ACK 联调审计（2026-11-06）
+
+时间均为马来西亚时间（UTC+8）。本报告区分服务器日志、源码、隔离模拟测试和真实硬件执行；测试环境不连接实际 ESP32/STM32。
+
+## 结论
+
+同学在 `/home/ning292/cloud_ems_mqtt_codex_20261019/cloud_ems_python/mqtt_ems.py` 实现了待确认指令、`command_id`/`boot_id` ACK 关联和超时处理，但该目录没有 Git，也没有部署到运行中的 EMS。她的 `cloud-ems-mqtt:dev` 镜像创建于 10 月 19 日，早于 11 月 5 日的源码修改；线上 `cloud-ems-ecs` 属于另一 Docker daemon（用户 `emsdev`），镜像为 `cloud-ems-ecs:8aa8529`。
+
+生产 EMS 在审计时配置为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:pending-node-3`、`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0`。日志明确显示等待 `pending-node-3` 遥测，没有生产决策、command PUBACK 或 node1 ACK。node1 的 status 能到达，但 11 月 6 日 06:00–06:46（UTC）出现 2373 条重复或乱序遥测告警，另有过期遥测。生产链路在有效三节点遥测与 EMS 发布两处受阻。
+
+## 时间轴
+
+| 时间（UTC+8） | 证据与事件 | 解释 |
+| --- | --- | --- |
+| 10 月 19 日 19:10 | `ning292` Docker 镜像 `cloud-ems-mqtt:dev` 创建。 | 此镜像不包含后来的 11 月 5 日源码改动。 |
+| 10 月 27 日 10:39 左右 | `emsdev` 的 `cloud-ems-ecs:8aa8529` 容器创建；镜像 ID `sha256:43726ce...`。 | 这是实际运行的 EMS，与 `ning292` 镜像 ID `sha256:2475cc...` 不同。 |
+| 11 月 4 日 20:00 | `ning292` 源码目录留下 `mqtt_ems.py.bak.20261104200021`。 | ACK 逻辑修改过程中有本地备份。 |
+| 11 月 5 日 18:48 | Broker 记录 `esp32-001` 账号的一次成功连接。 | 仅证明客户端登录成功。 |
+| 11 月 5 日 18:52、18:54 | Broker 记录同类客户端 `not authorised`。 | 这两次失败发生在 MQTT 登录阶段，不能证明 command 订阅或接收。 |
+| 11 月 5 日 19:19 | `ning292` 的 `mqtt_ems.py` 最后修改。 | 新增 ACK 关联逻辑，尚未部署。 |
+| 11 月 6 日 13:45–13:46 | EMS 日志从等待 `esp32-002` 和 `pending-node-3` 变为仅等待 `pending-node-3`。 | 三节点决策的输入未齐。 |
+| 11 月 6 日约 14:08–14:31 | node1 遥测出现过期、重复或乱序告警；status 继续到达。 | Topic 上行可达，但遥测有效性不稳定。 |
+| 11 月 6 日 15:13–15:14 | 独立 Broker 和新版 EMS 完成模拟三节点闭环。 | 证明软件 MQTT 收发与 ACK 关联可以运行；不证明真实硬件执行。 |
+
+## 实际阻断链
+
+1. `ning292` 与 `emsdev` 使用不同的 Rootless Docker daemon；更改她的源码或镜像不会更新线上容器。审计后已授予 `ning292` 切换为 `emsdev` 的权限，但线上部署尚未更新。
+2. 线上 EMS 仍映射 `pending-node-3`，要求三节点均有新鲜遥测；代码在缺失任一映射设备时直接返回，不生成决策。
+3. node1 遥测的 `sequence` 若不大于上次值会被忽略；时间戳超过 `MQTT_STALE_AFTER_S=5` 秒亦被忽略。status 日志不能替代遥测有效性的证据。
+4. 新版源码原先用全部 256 条记录作为容量上限，已完成 ACK 的记录仍保留 300 秒；每秒两条指令时约 128 秒会抑制新指令。独立工作树已改为只统计待确认记录，定向测试先复现失败、修正后通过。
+5. 即使有决策，线上 `MQTT_COMMANDS_ENABLED=false`，只会记录 dry run；当前还设置功率上限 0，不能直接开启真实 command 发布。
+6. 旧线上 ACK 处理只记录收到的字段，不维护 pending-command 关联。旧日志中的 ACK 不足以证明对应某条 EMS 指令。
+
+## 隔离复现
+
+- 位置：服务器 `/home/emsdev/apps/cloud-ems-ack-audit-20261106`，Git 分支 `codex/ack-integration-audit-20261106`。
+- Broker：仅监听服务器 loopback `127.0.0.1:18884`，独立短期 CA、账号和与生产相同方向的 Topic ACL。
+- EMS：单独测试容器挂载新版源码，三节点映射为 `node-a/b/c`，仅对隔离 Broker 启用 command，功率上限 500 W；未修改生产容器。
+- 节点：三个 Python 软件模拟器持续发送新鲜遥测和 `boot_id` status；node-a、node-b 接收 command 并以 `execution_mode=simulated`、`controller_applied=false` 回 ACK。
+- 结果：原有及新增测试共 16 项通过。隔离 EMS 日志记录 7 次 `DECISION_AUDIT`、14 条 `COMMAND_PENDING`、14 次 Broker command PUBACK、14 条已关联的 `COMMAND_ACK accepted`；0 条未匹配、0 条超时。隔离测试原始日志保存在 `evidence/isolated_ems_20261106.log` 和 `evidence/isolated_broker_20261106.log`。模拟器停止后，出现一次遥测过期抑制决策，符合预期。
+- 范围：以上 ACK 由软件模拟器生成，不能证明 ESP32 收到、STM32 执行或电力硬件动作。
+
+## 后续生产验收门槛
+
+1. 将 ACK 实现按 Git 审计、构建新镜像并部署到 `emsdev`，保持 command 发布关闭；比较新旧规则输出与日志。
+2. 确认实际第三节点 ID，更新 `MQTT_DEVICE_ID_MAP`；稳定发送三节点新鲜遥测，修正 node1 序号与时间戳，观察 `DECISION_AUDIT` 与 dry run 指令。
+3. 确认指令字段、功率上限、设备保护和 mock/真实执行标识后，才启用生产 command；逐条核对 Broker PUBACK、设备接收、相同 `command_id`/`boot_id` 的 ACK 与状态反馈。
+4. 若要证明硬件闭环，须另取 ESP32/STM32 日志及执行测量；本报告没有这些证据。
+
+## 取证局限
+
+Docker 和日志能证明账户、容器及消息事件，不能确认某条客户端操作由哪位同学亲自执行。Broker PUBACK 仅证明 Broker 收到发布，ACK `accepted` 在模拟器中不代表硬件执行。历史日志没有完整的所有容器配置快照，故不能断言 command 自部署以来从未开启过。
