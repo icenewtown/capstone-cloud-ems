@@ -6,7 +6,7 @@
 
 同学在 `/home/ning292/cloud_ems_mqtt_codex_20261019/cloud_ems_python/mqtt_ems.py` 实现了待确认指令、`command_id`/`boot_id` ACK 关联和超时处理，该目录没有 Git，审计开始时也没有部署到运行中的 EMS。11 月 6 日 15:24 已将审计版部署到 `emsdev`，command 保持关闭。她的 `cloud-ems-mqtt:dev` 镜像创建于 10 月 19 日，早于 11 月 5 日的源码修改；线上 `cloud-ems-ecs` 属于另一 Docker daemon（用户 `emsdev`），镜像为 `cloud-ems-ecs:8aa8529`。
 
-生产 EMS 在审计前及 15:24 更新后均配置为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:pending-node-3`、`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0`。日志明确显示等待 `pending-node-3` 遥测，没有生产决策、command PUBACK 或 node1 ACK。node1 的 status 能到达，但 11 月 6 日 06:00–06:46（UTC）出现 2373 条重复或乱序遥测告警，另有过期遥测。生产链路在有效三节点遥测与 EMS 发布两处受阻。
+生产 EMS 在审计前及 15:24 首次更新后均配置为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:pending-node-3`、`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0`。当时日志明确显示等待 `pending-node-3` 遥测，没有生产决策、command PUBACK 或 node1 ACK。15:28 经用户确认，映射已更新为 `3:esp32-003`，但两个设备的实时遥测仍缺失。node1 的 status 能到达，但 11 月 6 日 06:00–06:46（UTC）出现 2373 条重复或乱序遥测告警，另有过期遥测。生产链路在有效三节点遥测与 EMS 发布两处受阻。
 
 ## 时间轴
 
@@ -22,11 +22,13 @@
 | 11 月 6 日约 14:08–14:31 | node1 遥测出现过期、重复或乱序告警；status 继续到达。 | Topic 上行可达，但遥测有效性不稳定。 |
 | 11 月 6 日 15:13–15:14 | 独立 Broker 和新版 EMS 完成模拟三节点闭环。 | 证明软件 MQTT 收发与 ACK 关联可以运行；不证明真实硬件执行。 |
 | 11 月 6 日 15:24 | 审计版镜像 `cloud-ems-ecs:ack-audit-20261106` 部署到 `emsdev`，旧容器重命名为 `cloud-ems-ecs-prev-20261106` 保留。 | 新容器连接生产 Broker，订阅被接受；command 仍关闭，第三节点仍缺失。 |
+| 11 月 6 日 15:28 | 经用户确认，将线上映射改为 `3:esp32-003`；保留变更前容器 `cloud-ems-ecs-pre-map-20261106`。 | Broker 接受新订阅，command 仍为 false，功率上限仍为 0。 |
+| 11 月 6 日约 15:29 | 生产 Broker 只读采样 10 秒。 | 仅 `esp32-002` 有 10 条遥测，`esp32-001` 和 `esp32-003` 在该窗口没有遥测。 |
 
 ## 实际阻断链
 
 1. `ning292` 与 `emsdev` 使用不同的 Rootless Docker daemon；更改她的源码或镜像不会更新线上容器。审计后已授予 `ning292` 切换为 `emsdev` 的权限，并在 15:24 将审计版部署到线上；该阻断已解除。
-2. 线上 EMS 仍映射 `pending-node-3`，要求三节点均有新鲜遥测；代码在缺失任一映射设备时直接返回，不生成决策。
+2. 线上 EMS 原先映射 `pending-node-3`，该错误已于 15:28 修正为 `esp32-003`。算法仍要求三节点均有新鲜遥测；15:29 的采样窗口缺少 node1 和 node3，故不能生成决策。
 3. node1 遥测的 `sequence` 若不大于上次值会被忽略；时间戳超过 `MQTT_STALE_AFTER_S=5` 秒亦被忽略。status 日志不能替代遥测有效性的证据。
 4. 新版源码原先用全部 256 条记录作为容量上限，已完成 ACK 的记录仍保留 300 秒；每秒两条指令时约 128 秒会抑制新指令。独立工作树已改为只统计待确认记录，定向测试先复现失败、修正后通过。
 5. 即使有决策，线上 `MQTT_COMMANDS_ENABLED=false`，只会记录 dry run；当前还设置功率上限 0，不能直接开启真实 command 发布。
@@ -44,7 +46,7 @@
 ## 后续生产验收门槛
 
 1. ACK 实现已按 Git 审计、构建并部署到 `emsdev`，command 保持关闭；新容器已连接 Broker。三节点生产 dry-run 决策仍待有效第三节点遥测验证。
-2. 确认实际第三节点 ID，更新 `MQTT_DEVICE_ID_MAP`；稳定发送三节点新鲜遥测，修正 node1 序号与时间戳，观察 `DECISION_AUDIT` 与 dry run 指令。
+2. 第三节点 ID 与 `MQTT_DEVICE_ID_MAP` 已确认并修正。仍需稳定发送三节点新鲜遥测，修正 node1 序号与时间戳，观察 `DECISION_AUDIT` 与 dry run 指令。
 3. 确认指令字段、功率上限、设备保护和 mock/真实执行标识后，才启用生产 command；逐条核对 Broker PUBACK、设备接收、相同 `command_id`/`boot_id` 的 ACK 与状态反馈。
 4. 若要证明硬件闭环，须另取 ESP32/STM32 日志及执行测量；本报告没有这些证据。
 
@@ -55,3 +57,7 @@ Docker 和日志能证明账户、容器及消息事件，不能确认某条客�
 ## 生产部署后复核（15:24）
 
 运行容器 `cloud-ems-ecs` 使用镜像 `cloud-ems-ecs:ack-audit-20261106`，旧容器 `cloud-ems-ecs-prev-20261106` 保留供回退。新容器订阅获 Broker 接受；截至 15:24:23 的复核窗口，收到 3 条 node1 status、0 条生产决策、0 条 dry-run 指令及 0 条 ACK，日志继续等待 `pending-node-3`。原有环境配置 `MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0` 未变。
+
+## 第三节点映射及实时采样（15:28–15:29）
+
+用户确认第三节点为 `esp32-003` 后，生产 EMS 重建为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:esp32-003`。`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0` 保持不变；订阅被 Broker 接受。10 秒只读订阅采样收到 `esp32-002` 遥测 10 条（最近 5 条时间戳年龄约 1.29–2.71 秒，序号递增），`esp32-001` 和 `esp32-003` 为 0。该结果只描述这一采样窗口，不能推断设备全天状态。
