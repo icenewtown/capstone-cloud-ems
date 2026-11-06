@@ -1,0 +1,3 @@
+#pragma once
+#define MQTT_USERNAME "esp32-002"
+#define MQTT_PASSWORD "SET_DEVICE_PASSWORD_LOCALLY"

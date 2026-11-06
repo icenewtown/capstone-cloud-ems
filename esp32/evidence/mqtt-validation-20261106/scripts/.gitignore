@@ -1,0 +1,4 @@
+__pycache__/
+logs/
+wifi_secrets.h
+mqtt_secrets.h
