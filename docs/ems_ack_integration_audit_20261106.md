@@ -6,7 +6,7 @@
 
 同学在 `/home/ning292/cloud_ems_mqtt_codex_20261019/cloud_ems_python/mqtt_ems.py` 实现了待确认指令、`command_id`/`boot_id` ACK 关联和超时处理，该目录没有 Git，审计开始时也没有部署到运行中的 EMS。11 月 6 日 15:24 已将审计版部署到 `emsdev`，command 保持关闭。她的 `cloud-ems-mqtt:dev` 镜像创建于 10 月 19 日，早于 11 月 5 日的源码修改；线上 `cloud-ems-ecs` 属于另一 Docker daemon（用户 `emsdev`），镜像为 `cloud-ems-ecs:8aa8529`。
 
-生产 EMS 在审计前及 15:24 首次更新后均配置为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:pending-node-3`、`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0`。常驻生产容器当时的日志显示等待 `pending-node-3` 遥测，没有该容器的生产决策、command PUBACK 或 node1 ACK。但后来审计发现 `ning292` 另起的测试 EMS 实例曾对真实 Broker 的设备 Topic 发布大量 command；详见下文。15:28 经用户确认，映射已更新为 `3:esp32-003`，但两个设备的实时遥测仍缺失。node1 的 status 能到达，但 11 月 6 日 06:00–06:46（UTC）出现 2373 条重复或乱序遥测告警，另有过期遥测。生产链路在有效三节点遥测与 EMS 发布两处受阻。
+生产 EMS 在审计前及 15:24 首次更新后均配置为 `MQTT_DEVICE_ID_MAP=1:esp32-001,2:esp32-002,3:pending-node-3`、`MQTT_COMMANDS_ENABLED=false`、`MQTT_MAX_COMMAND_POWER_W=0`。常驻生产容器当时的日志显示等待 `pending-node-3` 遥测，没有该容器的生产决策、command PUBACK 或 node1 ACK。但后来审计发现 `ning292` 另起的测试 EMS 实例曾对真实 Broker 的设备 Topic 发布大量 command；详见下文。15:28 经用户确认，映射已更新为 `3:esp32-003`，但两个设备的实时遥测仍缺失。node1 的 status 能到达，但 11 月 6 日 06:00–06:46（UTC）出现 2373 条重复或乱序遥测告警，另有过期遥测。常驻生产链路在有效三节点遥测与发布开关两处受阻；同学另起的测试实例则主要被 Broker 对开发账号的 command 写入 ACL 阻断。
 
 ## 时间轴
 
@@ -25,6 +25,8 @@
 | 11 月 6 日 15:28 | 经用户确认，将线上映射改为 `3:esp32-003`；保留变更前容器 `cloud-ems-ecs-pre-map-20261106`。 | Broker 接受新订阅，command 仍为 false，功率上限仍为 0。 |
 | 11 月 6 日 15:25 | Broker 因 keepalive 超时断开 `pcsim-esp32-001-11280d2925`。 | node1 模拟客户端未保持连接；此前另一 node1 客户端于 14:30 主动断开。当天未见 `esp32-003` 登录记录。 |
 | 11 月 6 日约 15:29 | 生产 Broker 只读采样 10 秒。 | 仅 `esp32-002` 有 10 条遥测，`esp32-001` 和 `esp32-003` 在该窗口没有遥测。 |
+| 11 月 6 日约 15:40 | 独立 Mosquitto 2.0 ACL 测试。 | 只读账号发布 `/command` 被 Broker 拒绝，MQTT 3.1.1 QoS1 客户端仍显示 PUBACK RC0。 |
+| 11 月 6 日 15:42 | 更新常驻 EMS 的 PUBACK 日志措辞。 | 新镜像 `cloud-ems-ecs:ack-audit-20261106-puback` 已运行，原三节点映射及 command=false/上限0 未变。 |
 
 ## 实际阻断链
 
@@ -76,3 +78,15 @@ Docker 和日志能证明账户、容器及消息事件，不能确认某条客�
 | `ack-timeout-late-ems.log` | 4846 | 11 月 5 日 23:14:34–11 月 6 日 14:23:33 | `esp32-001`、`esp32-002` | 0 |
 
 这些文件可能记录重叠测试，**不可把计数相加**。原始日志仍位于 `ning292` 私有目录；其 SHA-256、首末事件和计数见 `evidence/teammate_live_command_audit_20261106.txt`。Broker PUBACK 只证明 Broker 接受发布，不能证明 ESP32 订阅、接收、回 ACK 或 STM32 执行。上述测试日志没有设备 ACK 记录。当前常驻生产 EMS 仍保持 command 关闭。
+
+## 主因定位：开发账号没有设备 command 写权限，PUBACK 造成假成功
+
+同学独立测试 EMS 的 Broker 登录记录使用 MQTT 用户 `emsdev-ning292`。生产 ACL 对该用户只授予设备 `telemetry`/`status`/`ack` 的读取权限，并将写入限制在 `capstone/v1/dev-ning292/#`、`capstone/dev/ning292/#`；`capstone/v1/esp32-001/command`、`esp32-002/command` 和 `esp32-002-pc-test/command` 均不在可写范围。线上正式账号 `ems` 才有 `capstone/v1/+/command` 的写权限。
+
+在同版本 Mosquitto 2.0 的独立 loopback 测试中，用只读 ACL 对目标 command Topic 进行 MQTT 3.1.1 QoS 1 PUBLISH：Broker 记录 `Denied PUBLISH` 及内部 `PUBACK rc135`，客户端调试输出却显示 `received PUBACK (Mid: 1, RC:0)`。因此旧代码 `info.is_published()` 和“Broker acknowledged command”只能说明 QoS 1 往返，**不能证明 ACL 接受、转发或设备收到指令**。基于生产 ACL 与测试账号，可判定测试 EMS 对设备 command Topic 没有写权限；生产 Broker 的默认日志未逐条记录被拒的 PUBLISH，故不能逐条重建每次测试消息的处置。
+
+审计分支已把误导性日志改为 `MQTT QoS1 PUBACK ... (ACL delivery not proven by MQTT 3.1.1)`。后续真要验证写权限，应使用有明确授权的 EMS 账号、隔离测试 Broker 或 MQTT 5 原因码，且用设备接收及同一 `command_id` 的 ACK 证明端到端结果。
+
+## 日志措辞修复部署（15:42）
+
+审计版代码将 `Broker acknowledged command` 改为 `MQTT QoS1 PUBACK ... (ACL delivery not proven by MQTT 3.1.1)`。更新镜像 `cloud-ems-ecs:ack-audit-20261106-puback` 的 16 项测试通过；常驻容器已替换，Broker 订阅被接受，命令开关继续关闭。旧容器 `cloud-ems-ecs-pre-puback-20261106` 保留作回退。
