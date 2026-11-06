@@ -638,7 +638,7 @@ class EMSMqttService:
             if not info.is_published():
                 LOG.error("Command PUBACK timed out for %s", topic)
                 return
-            LOG.info("Broker acknowledged command %s on %s", command["command_id"], topic)
+            LOG.info("MQTT QoS1 PUBACK for command %s on %s (ACL delivery not proven by MQTT 3.1.1)", command["command_id"], topic)
         self.last_decision_signature = signature
 
     def run(self) -> None:
