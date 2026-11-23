@@ -100,9 +100,25 @@ bool publishStatus() {
   d["mock_max_power_w"]=MOCK_MAX_POWER_W;d["mock_apply_count"]=mockApplyCount;
   d["mock_active"]=mockActive;d["sequence_storage_ok"]=sequenceReady;
   d["commands_received"]=commandsReceived;
-  d["stm32_uart_link_fresh"]=stm32Link.linkFresh(millis());
-  d["stm32_measurement_fresh"]=stm32Link.measurementFresh(millis());
-  if(stm32Link.linkFresh(millis()))d["stm32_fault_mask"]=stm32Link.frame().fault_mask;
+  const uint32_t linkNow=millis();
+  const bool boardLinkFresh=stm32Link.linkFresh(linkNow);
+  const bool boardMeasurementFresh=stm32Link.measurementFresh(linkNow);
+  d["stm32_uart_link_fresh"]=boardLinkFresh;
+  d["stm32_measurement_fresh"]=boardMeasurementFresh;
+  if(boardLinkFresh){
+    const stm32link::Frame &board=stm32Link.frame();
+    d["stm32_fault_mask"]=board.fault_mask;
+    d["stm32_power_armed"]=board.power_armed;
+    d["stm32_frame_sequence"]=board.sequence;
+    if(boardMeasurementFresh){
+      // Raw board diagnostics only. These are not MQTT telemetry fields.
+      d["stm32_lv_mv"]=board.lv_mv;
+      d["stm32_hv_mv"]=board.hv_mv;
+      d["stm32_inductor_ma"]=board.inductor_ma;
+      d["stm32_load_ma"]=board.load_ma;
+      d["stm32_battery_temp_cC"]=board.battery_temp_cC;
+    }
+  }
   if(d.overflowed()||measureJson(d)>=sizeof(out))return false;
   serializeJson(d,out,sizeof(out));
   bool ok=mqtt.publish(STATUS_TOPIC,out,true);
