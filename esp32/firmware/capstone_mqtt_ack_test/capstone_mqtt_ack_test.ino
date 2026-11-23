@@ -15,14 +15,23 @@
 #include "broker_ca.h"
 #include "stm32_link.h"
 
-// This is a transport test. There is deliberately no actuator code.
+// Board-link branch defaults to read-only diagnostics. Set to 0 explicitly
+// only when running the original isolated ESP-05 mock test.
+#ifndef CAPSTONE_BOARD_LINK_DIAGNOSTIC
+#define CAPSTONE_BOARD_LINK_DIAGNOSTIC 1
+#endif
+static_assert(CAPSTONE_BOARD_LINK_DIAGNOSTIC == 0 ||
+              CAPSTONE_BOARD_LINK_DIAGNOSTIC == 1,
+              "CAPSTONE_BOARD_LINK_DIAGNOSTIC must be 0 or 1");
+constexpr bool BOARD_LINK_DIAGNOSTIC = CAPSTONE_BOARD_LINK_DIAGNOSTIC == 1;
+constexpr bool ENABLE_MOCK_COMMANDS = !BOARD_LINK_DIAGNOSTIC;
 const char *BROKER_HOST = "120.55.184.134";
 const uint16_t BROKER_PORT = 8883;
 const char *DEVICE_ID = "esp32-002";
 const char *STATUS_TOPIC = "capstone/v1/esp32-002/status";
 const char *TELEMETRY_TOPIC = "capstone/v1/esp32-002/telemetry";
-// Change to true ONLY after the EMS test receiver is confirmed ready.
-const bool ENABLE_SIM_TELEMETRY = true;
+// Mock telemetry is enabled only in the explicit, isolated ESP-05 test mode.
+constexpr bool ENABLE_SIM_TELEMETRY = !BOARD_LINK_DIAGNOSTIC;
 const uint32_t TELEMETRY_INTERVAL_MS = 1000;
 uint32_t lastTelemetry = 0;
 // Telemetry sequence uses persistent, pre-reserved uint64 blocks.
@@ -95,11 +104,15 @@ bool publishStatus() {
   char ts[24], out[768];if(!utcTimestamp(ts,sizeof(ts)))return false;
   JsonDocument d;d["schema_version"]=1;d["device_id"]=DEVICE_ID;d["state"]="online";
   d["timestamp_utc"]=ts;d["sequence"]=++statusSequence;d["boot_id"]=bootId;
-  d["firmware"]="capstone-ack-mock-v1";d["command_handling"]="validate_ack_mock";
-  d["execution_mode"]="mock";d["simulated"]=true;d["controller_applied"]=false;
-  d["mock_max_power_w"]=MOCK_MAX_POWER_W;d["mock_apply_count"]=mockApplyCount;
-  d["mock_active"]=mockActive;d["sequence_storage_ok"]=sequenceReady;
-  d["commands_received"]=commandsReceived;
+  d["firmware"]=BOARD_LINK_DIAGNOSTIC ? "capstone-board-link-diagnostic-v1" : "capstone-ack-mock-v1";
+  d["command_handling"]=ENABLE_MOCK_COMMANDS ? "validate_ack_mock" : "disabled";
+  d["execution_mode"]=BOARD_LINK_DIAGNOSTIC ? "diagnostic" : "mock";
+  d["simulated"]=!BOARD_LINK_DIAGNOSTIC;d["controller_applied"]=false;
+  if(ENABLE_MOCK_COMMANDS){
+    d["mock_max_power_w"]=MOCK_MAX_POWER_W;d["mock_apply_count"]=mockApplyCount;
+    d["mock_active"]=mockActive;d["sequence_storage_ok"]=sequenceReady;
+    d["commands_received"]=commandsReceived;
+  }
   const uint32_t linkNow=millis();
   const bool boardLinkFresh=stm32Link.linkFresh(linkNow);
   const bool boardMeasurementFresh=stm32Link.measurementFresh(linkNow);
@@ -176,13 +189,17 @@ bool connectBroker() {
   Serial.println("MQTT connected as esp32-002");
 
   // PubSubClient's return value confirms the request write, not the SUBACK grant.
-  if (!mqtt.subscribe(COMMAND_TOPIC, 1)) {
-    Serial.println("COMMAND subscribe request write failed");
-    mqtt.disconnect();
-    tls.stop();
-    return false;
+  if (ENABLE_MOCK_COMMANDS) {
+    if (!mqtt.subscribe(COMMAND_TOPIC, 1)) {
+      Serial.println("COMMAND subscribe request write failed");
+      mqtt.disconnect();
+      tls.stop();
+      return false;
+    }
+    Serial.println("COMMAND subscribe request sent; incoming test must confirm");
+  } else {
+    Serial.println("BOARD DIAGNOSTIC: command subscription disabled");
   }
-  Serial.println("COMMAND subscribe request sent; incoming test must confirm");
   lastStatus = millis();
   publishStatus();
   return true;
@@ -194,14 +211,18 @@ void setup() {
   // No TX pin is assigned; this candidate cannot drive the board's RX line.
   Serial2.begin(115200, SERIAL_8N1, 16, -1);
   delay(1000);
-  Serial.println("Capstone MQTT/TLS simulated telemetry test started");
-  Serial.println(ENABLE_SIM_TELEMETRY
-      ? "SIM TELEMETRY ENABLED: all measurement values are artificial"
-      : "SIM TELEMETRY DISABLED: confirm EMS test isolation before enabling");
-  Serial.println("Command handling: VALIDATE + ACK + MOCK ONLY; NO HARDWARE OUTPUT");
+  Serial.println(BOARD_LINK_DIAGNOSTIC
+      ? "BOARD DIAGNOSTIC: raw STM32 status only; no telemetry or commands"
+      : "ESP-05 MOCK TEST: simulated telemetry and ACK; no hardware output");
   snprintf(bootId,sizeof(bootId),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
-  Serial.printf("BOOT ID %s; MOCK_MAX_POWER_W=%.1f; SIM_PROFILE=%d\n",bootId,MOCK_MAX_POWER_W,SIM_PROFILE);
-  if(!sequencePrefs.begin("cap2ackv1",false)){Serial.println("NVS OPEN FAILED; stopped");return;}
+  if (ENABLE_MOCK_COMMANDS)
+    Serial.printf("BOOT ID %s; MOCK_MAX_POWER_W=%.1f; SIM_PROFILE=%d\n",bootId,MOCK_MAX_POWER_W,SIM_PROFILE);
+  else
+    Serial.printf("BOOT ID %s; read-only board link\n",bootId);
+  if(!BOARD_LINK_DIAGNOSTIC &&
+     !sequencePrefs.begin("cap2ackv1",false)){
+    Serial.println("NVS OPEN FAILED; stopped");return;
+  }
 
   if (strcmp(MQTT_USERNAME, DEVICE_ID) != 0 ||
       strcmp(MQTT_PASSWORD, "SET_DEVICE_PASSWORD_LOCALLY") == 0 ||
@@ -218,7 +239,7 @@ void setup() {
   tls.setCACert(BROKER_CA);
   tls.setHandshakeTimeout(10);
   mqtt.setServer(BROKER_HOST, BROKER_PORT);
-  mqtt.setCallback(onCommand);
+  if (ENABLE_MOCK_COMMANDS) mqtt.setCallback(onCommand);
   mqtt.setKeepAlive(30);
   mqtt.setSocketTimeout(5);
   if (!mqtt.setBufferSize(2048)) {
@@ -240,11 +261,12 @@ void loop() {
     if (stm32Link.feed(char(Serial2.read()), millis()) &&
         uint32_t(millis() - lastStm32Log) >= 5000) {
       lastStm32Log = millis();
-      Serial.printf("STM32 UART frame seq=%lu measurement=%s fault=0x%08lx power_armed=%u; MQTT telemetry remains simulated\n",
+      Serial.printf("STM32 UART frame seq=%lu measurement=%s fault=0x%08lx power_armed=%u; telemetry=%s\n",
                     (unsigned long)stm32Link.frame().sequence,
                     stm32Link.frame().measurement_valid ? "FRESH" : "INVALID",
                     (unsigned long)stm32Link.frame().fault_mask,
-                    stm32Link.frame().power_armed ? 1U : 0U);
+                    stm32Link.frame().power_armed ? 1U : 0U,
+                    ENABLE_SIM_TELEMETRY ? "simulated" : "disabled");
     }
   }
   if (!configReady) {
@@ -277,7 +299,7 @@ void loop() {
   if (wifiConnected && ntpNotification.exchange(false)) {
     clockSynced = true;
     Serial.println("NTP sync successful");
-    if(!bootBarrierMs){bootBarrierMs=currentUtcMs();sequenceReady=initSequences();if(!sequenceReady)Serial.println("NVS sequence reservation failed; no telemetry/mock actions");}
+    if(!BOARD_LINK_DIAGNOSTIC && !bootBarrierMs){bootBarrierMs=currentUtcMs();sequenceReady=initSequences();if(!sequenceReady)Serial.println("NVS sequence reservation failed; no telemetry/mock actions");}
   }
   if (wifiConnected && !clockSynced && now - lastNtpRequest >= NTP_RETRY_MS) {
     startTimeSync();
@@ -302,9 +324,11 @@ void loop() {
 
   if (mqtt.connected()) {
     mqtt.loop();
-    processCommand();
-    flushAck();
-    if(mockActive && currentUtcMs()>=mockExpiresMs){mockActive=false;Serial.println("MOCK SETPOINT EXPIRED; no active mock target");}
+    if (ENABLE_MOCK_COMMANDS) {
+      processCommand();
+      flushAck();
+      if(mockActive && currentUtcMs()>=mockExpiresMs){mockActive=false;Serial.println("MOCK SETPOINT EXPIRED; no active mock target");}
+    }
     if (millis() - lastStatus >= STATUS_INTERVAL_MS) {
       lastStatus = millis();
       publishStatus();

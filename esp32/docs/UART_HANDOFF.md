@@ -2,13 +2,13 @@
 
 ## 先确认当前边界
 
-当前代码实际运行路径：`模拟数值 → ESP32 → MQTT/TLS → EMS`，以及 `EMS command → ESP32 校验/去重 → 模拟接受 → mock ACK`。
+GitHub `main` 的 ESP-05 实际运行路径：`模拟数值 → ESP32 → MQTT/TLS → EMS`，以及 `EMS command → ESP32 校验/去重 → 模拟接受 → mock ACK`。
 
 要补齐的硬件路径：`STM32 测量帧 → ESP32 解析 → telemetry`，以及 `有效 command → ESP32 串口发送 → STM32 本地检查/执行 → 反馈帧 → ESP32/EMS`。
 
-**当前没有已实现的 UART 线缆协议。下表中的 MQTT JSON 字段已存在；UART 帧结构与电气参数仍待双方确定。本文件不能被当成已落地的 STM32 串口协议。**
+**GitHub `main` 没有已实现的 UART 线缆协议。下表中的 MQTT JSON 字段已存在；本地只读候选的帧结构与引脚见下文，双向控制事务和实物联调仍待完成。本文件不能被当成已落地的双向 STM32 串口协议。**
 
-2026-11-23 本地对接分支 `codex/stm32-uart-readonly` 增加了一个**尚未联调的只读候选**：MPPT-1210-HUS 的 STM32 USART1 以 115200 8N1 发出 `MPPT1` 测量/无效帧，ESP-05 的 `Serial2` 在 GPIO16 接收并校验 CRC、字段、序号和静默超时。板端 J7-3 TX 接 ESP32 GPIO16 RX，J7-4 接 ESP32 GND；ESP32 TX 未分配，J7-2 暂不接。这只是源码实现与主机测试，用户确认尚未接线。完整字段、CRC 和缺失测量边界见板端仓库的 `ESP32_UART_LINK.md`。接收值只进入 ESP32 状态诊断，**不替换固定模拟遥测，也不转发云端命令**。其余 UART 事务、真实功率限值和 MQTT 映射仍按下表待确定。
+2026-11-23 本地对接分支 `codex/stm32-uart-readonly` 增加了一个**尚未联调的只读候选**：MPPT-1210-HUS 的 STM32 USART1 以 115200 8N1 发出 `MPPT1` 测量/无效帧，ESP-05 的 `Serial2` 在 GPIO16 接收并校验 CRC、字段、序号和静默超时。板端 J7-3 TX 接 ESP32 GPIO16 RX，J7-4 接 ESP32 GND；ESP32 TX 未分配，J7-2 暂不接。这只是源码实现与主机测试，用户确认尚未接线。完整字段、CRC 和缺失测量边界见板端仓库的 `ESP32_UART_LINK.md`。接收值只进入 ESP32 状态诊断，不转发云端命令。此本地分支默认 `CAPSTONE_BOARD_LINK_DIAGNOSTIC=1`：不订阅命令、不发布模拟或真实遥测；原 ESP-05 模拟遥测与 mock ACK 仅在显式设为 0 时运行。其余 UART 事务、真实功率限值和 MQTT 映射仍按下表待确定。
 
 候选分支的 `status` 消息增加 `stm32_uart_link_fresh` 和 `stm32_measurement_fresh`。仅在收到新鲜板端帧时附带 `stm32_fault_mask`、`stm32_power_armed`、`stm32_frame_sequence`；仅在测量帧也新鲜时附带 `stm32_lv_mv`、`stm32_hv_mv`、`stm32_inductor_ma`、`stm32_load_ma`、`stm32_battery_temp_cC`。这些名称是原始板级诊断，不是 `telemetry` 的 SOC、母线、发电或负载功率字段。`status` 是 15 秒一次，接收端新鲜阈值为 3 秒；观察者仍应检查消息时间，不能把 retained status 当作当前实测。
 
