@@ -13,6 +13,7 @@
 #include "wifi_secrets.h"
 #include "mqtt_secrets.h"
 #include "broker_ca.h"
+#include "stm32_link.h"
 
 // This is a transport test. There is deliberately no actuator code.
 const char *BROKER_HOST = "120.55.184.134";
@@ -51,6 +52,8 @@ uint32_t lastStatus = 0;
 uint32_t lastLog = 0;
 uint32_t statusSequence = 0;
 uint32_t commandsReceived = 0;
+stm32link::Receiver stm32Link;
+uint32_t lastStm32Log = 0;
 char mqttClientId[32];
 
 bool utcTimestamp(char *output, size_t size);
@@ -97,6 +100,9 @@ bool publishStatus() {
   d["mock_max_power_w"]=MOCK_MAX_POWER_W;d["mock_apply_count"]=mockApplyCount;
   d["mock_active"]=mockActive;d["sequence_storage_ok"]=sequenceReady;
   d["commands_received"]=commandsReceived;
+  d["stm32_uart_link_fresh"]=stm32Link.linkFresh(millis());
+  d["stm32_measurement_fresh"]=stm32Link.measurementFresh(millis());
+  if(stm32Link.linkFresh(millis()))d["stm32_fault_mask"]=stm32Link.frame().fault_mask;
   if(d.overflowed()||measureJson(d)>=sizeof(out))return false;
   serializeJson(d,out,sizeof(out));
   bool ok=mqtt.publish(STATUS_TOPIC,out,true);
@@ -162,6 +168,9 @@ bool connectBroker() {
 
 void setup() {
   Serial.begin(115200);
+  // Candidate board link: MPPT J7-3 (TX) -> ESP32 GPIO16 (RX), common GND.
+  // GPIO17 TX is reserved; no board command is sent by this firmware.
+  Serial2.begin(115200, SERIAL_8N1, 16, 17);
   delay(1000);
   Serial.println("Capstone MQTT/TLS simulated telemetry test started");
   Serial.println(ENABLE_SIM_TELEMETRY
@@ -204,6 +213,18 @@ void setup() {
 }
 
 void loop() {
+  // Bound UART work so a burst or malformed line cannot starve MQTT upkeep.
+  for (unsigned i = 0; i < 96 && Serial2.available() > 0; ++i) {
+    if (stm32Link.feed(char(Serial2.read()), millis()) &&
+        uint32_t(millis() - lastStm32Log) >= 5000) {
+      lastStm32Log = millis();
+      Serial.printf("STM32 UART frame seq=%lu measurement=%s fault=0x%08lx power_armed=%u; MQTT telemetry remains simulated\n",
+                    (unsigned long)stm32Link.frame().sequence,
+                    stm32Link.frame().measurement_valid ? "FRESH" : "INVALID",
+                    (unsigned long)stm32Link.frame().fault_mask,
+                    stm32Link.frame().power_armed ? 1U : 0U);
+    }
+  }
   if (!configReady) {
     delay(20);
     return;
