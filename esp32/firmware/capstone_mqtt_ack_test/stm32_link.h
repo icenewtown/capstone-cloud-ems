@@ -123,9 +123,13 @@ class Receiver {
       length_ = 0;
       overflow_ = false;
       if (!valid) return false;
-      if (seen_ && uint32_t(next.sequence - frame_.sequence) == 0) return false;
-      if (seen_ && uint32_t(next.sequence - frame_.sequence) >= 0x80000000U &&
-          next.uptime_ms >= frame_.uptime_ms) return false;
+      // No board boot ID exists yet. While the link is live, a lower uptime
+      // alone must not make an old frame look like a new boot. Rebase the
+      // sequence only after the link has gone silent for HOST_SILENCE_MS.
+      if (linkFresh(now_ms)) {
+        const uint32_t advance = uint32_t(next.sequence - frame_.sequence);
+        if (advance == 0 || advance >= 0x80000000U) return false;
+      }
       frame_ = next;
       last_ms_ = now_ms;
       seen_ = true;

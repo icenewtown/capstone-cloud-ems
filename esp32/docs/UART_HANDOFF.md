@@ -12,6 +12,8 @@
 
 候选分支的 `status` 消息增加 `stm32_uart_link_fresh` 和 `stm32_measurement_fresh`。仅在收到新鲜板端帧时附带 `stm32_fault_mask`、`stm32_power_armed`、`stm32_frame_sequence`；仅在测量帧也新鲜时附带 `stm32_lv_mv`、`stm32_hv_mv`、`stm32_inductor_ma`、`stm32_load_ma`、`stm32_battery_temp_cC`。这些名称是原始板级诊断，不是 `telemetry` 的 SOC、母线、发电或负载功率字段。`status` 是 15 秒一次，接收端新鲜阈值为 3 秒；观察者仍应检查消息时间，不能把 retained status 当作当前实测。
 
+当前帧没有板端启动 ID。ESP32 在 3 秒链路新鲜窗口内只接受向前递增的帧序号；单凭板端 uptime 变小不能判为重启。超过 3 秒无有效帧后允许重新建立序号基线。这样板端快速重启时最多会暂时丢弃新帧，避免在线期间把倒退的旧帧当作新测量；在引入控制命令前仍需设计明确的板端会话标识与防重放规则。
+
 ## STM32 → ESP32：测量与状态
 
 硬件成员需要提供以下测量内容。右栏区分由哪一侧生成，避免要求 STM32 实现 MQTT/UTC/NVS。

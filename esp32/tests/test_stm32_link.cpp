@@ -20,6 +20,15 @@ static bool parsesBody(const char *body) {
          stm32link::parse(line, size_t(n), frame);
 }
 
+static bool sendBody(stm32link::Receiver &receiver, const char *body,
+                     uint32_t ms) {
+  char line[180];
+  const int n = std::snprintf(line, sizeof(line), "%s*%04X\r\n", body,
+                              unsigned(stm32link::crc16(body, std::strlen(body))));
+  assert(n > 0 && size_t(n) < sizeof(line));
+  return send(receiver, line, ms);
+}
+
 int main() {
   using namespace stm32link;
   const char *good =
@@ -44,13 +53,20 @@ int main() {
   assert(send(receiver, good, 2000));
   assert(receiver.linkFresh(2000) && receiver.measurementFresh(2000));
   assert(!send(receiver, good, 2100)); /* Duplicate sequence. */
+  assert(!sendBody(receiver, "MPPT1,I,6,900,0,0", 2200));
+  assert(receiver.frame().sequence == 7); /* Lower uptime is not a boot ID. */
   assert(!receiver.linkFresh(5001));
   const char *invalid = "MPPT1,I,8,2100,0,0*D0FA\r\n";
   /* Independently computed golden CRC is checked by parse(). */
   assert(send(receiver, invalid, 5100));
   assert(receiver.linkFresh(5100) && !receiver.measurementFresh(5100));
-  for (unsigned i = 0; i < MAX_LINE + 2; ++i) receiver.feed('X', 5200);
-  assert(!receiver.feed('\n', 5200));
-  assert(!receiver.measurementFresh(5200));
+  assert(!sendBody(receiver, "MPPT1,I,1,10,0,0", 5200));
+  assert(receiver.frame().sequence == 8);
+  assert(sendBody(receiver, "MPPT1,I,1,10,0,0", 8201));
+  assert(receiver.frame().sequence == 1); /* Rebase after silence. */
+  assert(sendBody(receiver, "MPPT1,I,2,1010,0,0", 8300));
+  for (unsigned i = 0; i < MAX_LINE + 2; ++i) receiver.feed('X', 8400);
+  assert(!receiver.feed('\n', 8400));
+  assert(!receiver.measurementFresh(8400));
   std::cout << "STM32 UART parser passed\n";
 }
