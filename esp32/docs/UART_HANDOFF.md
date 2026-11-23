@@ -10,7 +10,7 @@ GitHub `main` 的 ESP-05 实际运行路径：`模拟数值 → ESP32 → MQTT/T
 
 2026-11-23 本地对接分支 `codex/stm32-uart-readonly` 增加了一个**尚未联调的只读候选**：MPPT-1210-HUS 的 STM32 USART1 以 115200 8N1 发出 `MPPT1` 测量/无效帧，ESP-05 的 `Serial2` 在 GPIO16 接收并校验 CRC、字段、序号和静默超时。板端 J7-3 TX 接 ESP32 GPIO16 RX，J7-4 接 ESP32 GND；ESP32 TX 未分配，J7-2 暂不接。这只是源码实现与主机测试，用户确认尚未接线。完整字段、CRC 和缺失测量边界见板端仓库的 `ESP32_UART_LINK.md`。接收值只进入 ESP32 状态诊断，不转发云端命令。此本地分支默认 `CAPSTONE_BOARD_LINK_DIAGNOSTIC=1`：不订阅命令、不发布模拟或真实遥测；原 ESP-05 模拟遥测与 mock ACK 仅在显式设为 0 时运行。其余 UART 事务、真实功率限值和 MQTT 映射仍按下表待确定。
 
-候选分支的 `status` 消息增加 `stm32_uart_link_fresh` 和 `stm32_measurement_fresh`。仅在收到新鲜板端帧时附带 `stm32_fault_mask`、`stm32_power_armed`、`stm32_frame_sequence`；仅在测量帧也新鲜时附带 `stm32_lv_mv`、`stm32_hv_mv`、`stm32_inductor_ma`、`stm32_load_ma`、`stm32_battery_temp_cC`。这些名称是原始板级诊断，不是 `telemetry` 的 SOC、母线、发电或负载功率字段。`status` 是 15 秒一次，接收端新鲜阈值为 3 秒；观察者仍应检查消息时间，不能把 retained status 当作当前实测。
+候选分支的 `status` 消息增加 `stm32_uart_link_fresh` 和 `stm32_measurement_fresh`。仅在收到新鲜板端帧时附带 `stm32_fault_mask`、`stm32_power_armed`、`stm32_frame_sequence`；仅在测量帧也新鲜时附带 `stm32_lv_mv`、`stm32_hv_mv`、`stm32_inductor_ma`、`stm32_load_ma`、`stm32_battery_temp_cC`。这些名称是原始板级诊断，不是 `telemetry` 的 SOC、母线、发电或负载功率字段。`status` 常规每 15 秒一次；在只读模式下，链路/测量新鲜状态、故障位或功率锁状态变化时，最多每秒额外尝试一次更新。接收端新鲜阈值为 3 秒；观察者仍应检查消息时间，不能把 retained status 当作当前实测。`mqtt.publish()` 成功只证明本地写入，并非 Broker/EMS 已收到。
 
 `status` 还给出从 ESP32 启动起的 `stm32_uart_bytes_seen`、`stm32_frames_accepted`、`stm32_frames_bad`、`stm32_frames_out_of_order`、`stm32_lines_overflow`。它们帮助区分无字节、坏帧、旧序号和超长行；32 位计数会回绕。
 

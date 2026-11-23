@@ -44,6 +44,7 @@ const char *OFFLINE_MESSAGE =
 const uint32_t WIFI_RETRY_MS = 15000;
 const uint32_t NTP_RETRY_MS = 60000;
 const uint32_t STATUS_INTERVAL_MS = 15000;
+const uint32_t STATUS_EVENT_MIN_INTERVAL_MS = 1000;
 
 NetworkClientSecure tls;
 PubSubClient mqtt(tls);
@@ -63,6 +64,14 @@ uint32_t statusSequence = 0;
 uint32_t commandsReceived = 0;
 stm32link::Receiver stm32Link;
 uint32_t lastStm32Log = 0;
+struct BoardStatusKey {
+  bool link_fresh = false;
+  bool measurement_fresh = false;
+  bool power_armed = false;
+  uint32_t fault_mask = 0;
+};
+BoardStatusKey publishedBoardStatus;
+bool boardStatusPublished = false;
 char mqttClientId[32];
 
 bool utcTimestamp(char *output, size_t size);
@@ -100,6 +109,25 @@ void onCommand(char *topic, byte *payload, unsigned int length) {
   ++incomingCount;
 }
 
+BoardStatusKey currentBoardStatus(uint32_t now_ms) {
+  BoardStatusKey status;
+  status.link_fresh = stm32Link.linkFresh(now_ms);
+  status.measurement_fresh = stm32Link.measurementFresh(now_ms);
+  if (status.link_fresh) {
+    status.fault_mask = stm32Link.frame().fault_mask;
+    status.power_armed = stm32Link.frame().power_armed;
+  }
+  return status;
+}
+
+bool boardStatusChanged(const BoardStatusKey &left,
+                        const BoardStatusKey &right) {
+  return left.link_fresh != right.link_fresh ||
+         left.measurement_fresh != right.measurement_fresh ||
+         left.fault_mask != right.fault_mask ||
+         left.power_armed != right.power_armed;
+}
+
 bool publishStatus() {
   // The full board diagnostic status exceeds 768 bytes; MQTT uses 2048.
   char ts[24], out[1280];if(!utcTimestamp(ts,sizeof(ts)))return false;
@@ -115,8 +143,9 @@ bool publishStatus() {
     d["commands_received"]=commandsReceived;
   }
   const uint32_t linkNow=millis();
-  const bool boardLinkFresh=stm32Link.linkFresh(linkNow);
-  const bool boardMeasurementFresh=stm32Link.measurementFresh(linkNow);
+  const BoardStatusKey boardStatus=currentBoardStatus(linkNow);
+  const bool boardLinkFresh=boardStatus.link_fresh;
+  const bool boardMeasurementFresh=boardStatus.measurement_fresh;
   d["stm32_uart_link_fresh"]=boardLinkFresh;
   d["stm32_measurement_fresh"]=boardMeasurementFresh;
   const stm32link::Receiver::Stats &boardStats=stm32Link.stats();
@@ -147,6 +176,10 @@ bool publishStatus() {
   if(d.overflowed()||measureJson(d)>=sizeof(out))return false;
   serializeJson(d,out,sizeof(out));
   bool ok=mqtt.publish(STATUS_TOPIC,out,true);
+  if (ok) {
+    publishedBoardStatus=boardStatus;
+    boardStatusPublished=true;
+  }
   Serial.println(ok?"STATUS write OK; observer must confirm receipt":"STATUS write failed");
   return ok;
 }
@@ -314,6 +347,7 @@ void loop() {
   bool mqttConnected = mqtt.connected();
   if (wasMqttConnected && !mqttConnected) {
     Serial.printf("MQTT disconnected, state=%d\n", mqtt.state());
+    boardStatusPublished=false;
   }
   if (wifiConnected && clockSynced && !mqttConnected &&
       now - lastMqttAttempt >= mqttWaitMs) {
@@ -335,8 +369,14 @@ void loop() {
       flushAck();
       if(mockActive && currentUtcMs()>=mockExpiresMs){mockActive=false;Serial.println("MOCK SETPOINT EXPIRED; no active mock target");}
     }
-    if (millis() - lastStatus >= STATUS_INTERVAL_MS) {
-      lastStatus = millis();
+    const uint32_t statusNow=millis();
+    const BoardStatusKey current=currentBoardStatus(statusNow);
+    const bool changed=!boardStatusPublished ||
+        boardStatusChanged(current,publishedBoardStatus);
+    if (statusNow - lastStatus >= STATUS_INTERVAL_MS ||
+        (BOARD_LINK_DIAGNOSTIC && changed &&
+         statusNow - lastStatus >= STATUS_EVENT_MIN_INTERVAL_MS)) {
+      lastStatus = statusNow;
       publishStatus();
     }
     if (ENABLE_SIM_TELEMETRY &&
@@ -345,7 +385,10 @@ void loop() {
       publishSimulatedTelemetry();
     }
   }
-  if(wasMqttConnected && !mqtt.connected())mockActive=false;
+  if(wasMqttConnected && !mqtt.connected()){
+    mockActive=false;
+    boardStatusPublished=false;
+  }
   wasMqttConnected = mqtt.connected();
 
   if (millis() - lastLog >= 5000) {
