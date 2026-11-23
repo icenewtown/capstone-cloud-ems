@@ -116,23 +116,44 @@ inline bool parse(const char *line, size_t length, Frame &out) {
 
 class Receiver {
  public:
+  struct Stats {
+    uint32_t bytes_seen = 0;
+    uint32_t frames_accepted = 0;
+    uint32_t frames_bad = 0;
+    uint32_t frames_out_of_order = 0;
+    uint32_t lines_overflow = 0;
+  };
+
   bool feed(char byte, uint32_t now_ms) {
+    ++stats_.bytes_seen;
     if (byte == '\n') {
+      if (overflow_) {
+        length_ = 0;
+        overflow_ = false;
+        ++stats_.lines_overflow;
+        return false;
+      }
       Frame next;
-      const bool valid = !overflow_ && parse(line_, length_, next);
+      const bool valid = parse(line_, length_, next);
       length_ = 0;
-      overflow_ = false;
-      if (!valid) return false;
+      if (!valid) {
+        ++stats_.frames_bad;
+        return false;
+      }
       // No board boot ID exists yet. While the link is live, a lower uptime
       // alone must not make an old frame look like a new boot. Rebase the
       // sequence only after the link has gone silent for HOST_SILENCE_MS.
       if (linkFresh(now_ms)) {
         const uint32_t advance = uint32_t(next.sequence - frame_.sequence);
-        if (advance == 0 || advance >= 0x80000000U) return false;
+        if (advance == 0 || advance >= 0x80000000U) {
+          ++stats_.frames_out_of_order;
+          return false;
+        }
       }
       frame_ = next;
       last_ms_ = now_ms;
       seen_ = true;
+      ++stats_.frames_accepted;
       return true;
     }
     if (overflow_) return false;
@@ -147,12 +168,14 @@ class Receiver {
     return linkFresh(now_ms) && frame_.measurement_valid;
   }
   const Frame &frame() const { return frame_; }
+  const Stats &stats() const { return stats_; }
  private:
   char line_[MAX_LINE + 1] = {};
   size_t length_ = 0;
   bool overflow_ = false, seen_ = false;
   uint32_t last_ms_ = 0;
   Frame frame_;
+  Stats stats_;
 };
 }
 #endif

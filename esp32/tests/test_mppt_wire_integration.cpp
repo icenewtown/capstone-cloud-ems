@@ -55,6 +55,7 @@ int main() {
   assert(!stm32link::parse(damaged, length - 1, decoded));
   assert(!feed(receiver, damaged, length, 2100));
   assert(receiver.frame().sequence == 1);
+  assert(receiver.stats().frames_bad == 1);
 
   snapshot.sequence = 2;
   snapshot.uptime_ms = 1200;
@@ -68,6 +69,7 @@ int main() {
   assert(decoded.inductor_ma == 0 && decoded.load_ma == 0);
   assert(feed(receiver, wire, length, 2200));
   assert(receiver.linkFresh(2200) && !receiver.measurementFresh(2200));
+  assert(receiver.stats().frames_accepted == 2);
 
   assert(MpptEsp_FormatFrame(&snapshot, wire, 8) == 0);
   std::cout << "STM32 formatter and ESP32 parser interoperated\n";

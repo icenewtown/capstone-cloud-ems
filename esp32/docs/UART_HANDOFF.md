@@ -8,9 +8,13 @@
 
 **当前没有已实现的 UART 线缆协议。下表中的 MQTT JSON 字段已存在；UART 帧结构与电气参数仍待双方确定。本文件不能被当成已落地的 STM32 串口协议。**
 
-2026-11-23 本地对接分支 `codex/stm32-uart-readonly` 增加了一个**尚未联调的只读候选**：MPPT-1210-HUS 的 STM32 USART1 以 115200 8N1 发出 `MPPT1` 测量/无效帧，ESP-05 的 `Serial2` 在 GPIO16 接收并校验 CRC、字段、序号和静默超时。板端 J7-3 TX 接 ESP32 GPIO16 RX，J7-4 接 ESP32 GND；GPIO17 TX 保留但暂不接 J7-2。这只是源码实现与主机测试，用户确认尚未接线。完整字段、CRC 和缺失测量边界见板端仓库的 `ESP32_UART_LINK.md`。接收值只进入 ESP32 状态诊断，**不替换固定模拟遥测，也不转发云端命令**。其余 UART 事务、真实功率限值和 MQTT 映射仍按下表待确定。
+2026-11-23 本地对接分支 `codex/stm32-uart-readonly` 增加了一个**尚未联调的只读候选**：MPPT-1210-HUS 的 STM32 USART1 以 115200 8N1 发出 `MPPT1` 测量/无效帧，ESP-05 的 `Serial2` 在 GPIO16 接收并校验 CRC、字段、序号和静默超时。板端 J7-3 TX 接 ESP32 GPIO16 RX，J7-4 接 ESP32 GND；ESP32 TX 未分配，J7-2 暂不接。这只是源码实现与主机测试，用户确认尚未接线。完整字段、CRC 和缺失测量边界见板端仓库的 `ESP32_UART_LINK.md`。接收值只进入 ESP32 状态诊断，**不替换固定模拟遥测，也不转发云端命令**。其余 UART 事务、真实功率限值和 MQTT 映射仍按下表待确定。
 
 候选分支的 `status` 消息增加 `stm32_uart_link_fresh` 和 `stm32_measurement_fresh`。仅在收到新鲜板端帧时附带 `stm32_fault_mask`、`stm32_power_armed`、`stm32_frame_sequence`；仅在测量帧也新鲜时附带 `stm32_lv_mv`、`stm32_hv_mv`、`stm32_inductor_ma`、`stm32_load_ma`、`stm32_battery_temp_cC`。这些名称是原始板级诊断，不是 `telemetry` 的 SOC、母线、发电或负载功率字段。`status` 是 15 秒一次，接收端新鲜阈值为 3 秒；观察者仍应检查消息时间，不能把 retained status 当作当前实测。
+
+`status` 还给出从 ESP32 启动起的 `stm32_uart_bytes_seen`、`stm32_frames_accepted`、`stm32_frames_bad`、`stm32_frames_out_of_order`、`stm32_lines_overflow`。它们帮助区分无字节、坏帧、旧序号和超长行；32 位计数会回绕。
+
+独立的 [USB 串口诊断固件](../firmware/stm32_uart_probe/stm32_uart_probe.ino) 已在 2026-11-23 烧录到 COM5 的 ESP32-D0WD-V3，Flash 写入校验通过，USB 串口可见每 5 秒一次的 `UART_PROBE` 心跳。用户确认此时只连了 ESP32 USB，两板没有接线；`bytes=0` 是预期结果。此诊断固件不联网、不发布 MQTT、不发送 UART 命令。烧录前的 4 MB Flash 完整备份位于用户电脑的本地 Temp 目录，文件名 `capstone-esp32-COM5-before-uart-probe-20261123.bin`；其中可能包含原有设备凭据，需私下保存。
 
 当前帧没有板端启动 ID。ESP32 在 3 秒链路新鲜窗口内只接受向前递增的帧序号；单凭板端 uptime 变小不能判为重启。超过 3 秒无有效帧后允许重新建立序号基线。这样板端快速重启时最多会暂时丢弃新帧，避免在线期间把倒退的旧帧当作新测量；在引入控制命令前仍需设计明确的板端会话标识与防重放规则。
 

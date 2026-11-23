@@ -68,5 +68,10 @@ int main() {
   for (unsigned i = 0; i < MAX_LINE + 2; ++i) receiver.feed('X', 8400);
   assert(!receiver.feed('\n', 8400));
   assert(!receiver.measurementFresh(8400));
+  assert(receiver.stats().frames_accepted == 4);
+  assert(receiver.stats().frames_bad == 0);
+  assert(receiver.stats().frames_out_of_order == 3);
+  assert(receiver.stats().lines_overflow == 1);
+  assert(receiver.stats().bytes_seen > MAX_LINE);
   std::cout << "STM32 UART parser passed\n";
 }

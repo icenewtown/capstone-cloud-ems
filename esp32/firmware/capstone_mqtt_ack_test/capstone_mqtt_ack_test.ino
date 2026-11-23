@@ -105,6 +105,12 @@ bool publishStatus() {
   const bool boardMeasurementFresh=stm32Link.measurementFresh(linkNow);
   d["stm32_uart_link_fresh"]=boardLinkFresh;
   d["stm32_measurement_fresh"]=boardMeasurementFresh;
+  const stm32link::Receiver::Stats &boardStats=stm32Link.stats();
+  d["stm32_uart_bytes_seen"]=boardStats.bytes_seen;
+  d["stm32_frames_accepted"]=boardStats.frames_accepted;
+  d["stm32_frames_bad"]=boardStats.frames_bad;
+  d["stm32_frames_out_of_order"]=boardStats.frames_out_of_order;
+  d["stm32_lines_overflow"]=boardStats.lines_overflow;
   if(boardLinkFresh){
     const stm32link::Frame &board=stm32Link.frame();
     d["stm32_fault_mask"]=board.fault_mask;
@@ -185,8 +191,8 @@ bool connectBroker() {
 void setup() {
   Serial.begin(115200);
   // Candidate board link: MPPT J7-3 (TX) -> ESP32 GPIO16 (RX), common GND.
-  // GPIO17 TX is reserved; no board command is sent by this firmware.
-  Serial2.begin(115200, SERIAL_8N1, 16, 17);
+  // No TX pin is assigned; this candidate cannot drive the board's RX line.
+  Serial2.begin(115200, SERIAL_8N1, 16, -1);
   delay(1000);
   Serial.println("Capstone MQTT/TLS simulated telemetry test started");
   Serial.println(ENABLE_SIM_TELEMETRY
