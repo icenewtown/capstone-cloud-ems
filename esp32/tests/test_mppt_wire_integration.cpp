@@ -48,6 +48,9 @@ int main() {
   stm32link::Receiver receiver;
   assert(feed(receiver, wire, length, 2000));
   assert(receiver.linkFresh(2000) && receiver.measurementFresh(2000));
+  assert(receiver.frameAgeMs(2100) == 100);
+  assert(uint32_t(receiver.frame().uptime_ms - receiver.frame().sample_ms) +
+             receiver.frameAgeMs(2100) == 150);
 
   char damaged[sizeof(wire)];
   std::memcpy(damaged, wire, length);

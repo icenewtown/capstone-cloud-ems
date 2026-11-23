@@ -52,6 +52,7 @@ int main() {
   Receiver receiver;
   assert(send(receiver, good, 2000));
   assert(receiver.linkFresh(2000) && receiver.measurementFresh(2000));
+  assert(receiver.frameAgeMs(2050) == 50);
   assert(!send(receiver, good, 2100)); /* Duplicate sequence. */
   assert(!sendBody(receiver, "MPPT1,I,6,900,0,0", 2200));
   assert(receiver.frame().sequence == 7); /* Lower uptime is not a boot ID. */
@@ -60,6 +61,7 @@ int main() {
   /* Independently computed golden CRC is checked by parse(). */
   assert(send(receiver, invalid, 5100));
   assert(receiver.linkFresh(5100) && !receiver.measurementFresh(5100));
+  assert(receiver.frameAgeMs(5200) == 100);
   assert(!sendBody(receiver, "MPPT1,I,1,10,0,0", 5200));
   assert(receiver.frame().sequence == 8);
   assert(sendBody(receiver, "MPPT1,I,1,10,0,0", 8201));

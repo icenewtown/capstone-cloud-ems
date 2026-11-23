@@ -101,7 +101,8 @@ void onCommand(char *topic, byte *payload, unsigned int length) {
 }
 
 bool publishStatus() {
-  char ts[24], out[768];if(!utcTimestamp(ts,sizeof(ts)))return false;
+  // The full board diagnostic status exceeds 768 bytes; MQTT uses 2048.
+  char ts[24], out[1280];if(!utcTimestamp(ts,sizeof(ts)))return false;
   JsonDocument d;d["schema_version"]=1;d["device_id"]=DEVICE_ID;d["state"]="online";
   d["timestamp_utc"]=ts;d["sequence"]=++statusSequence;d["boot_id"]=bootId;
   d["firmware"]=BOARD_LINK_DIAGNOSTIC ? "capstone-board-link-diagnostic-v1" : "capstone-ack-mock-v1";
@@ -129,6 +130,8 @@ bool publishStatus() {
     d["stm32_fault_mask"]=board.fault_mask;
     d["stm32_power_armed"]=board.power_armed;
     d["stm32_frame_sequence"]=board.sequence;
+    d["stm32_board_uptime_ms"]=board.uptime_ms;
+    d["stm32_frame_age_ms"]=stm32Link.frameAgeMs(linkNow);
     if(boardMeasurementFresh){
       // Raw board diagnostics only. These are not MQTT telemetry fields.
       d["stm32_lv_mv"]=board.lv_mv;
@@ -136,6 +139,9 @@ bool publishStatus() {
       d["stm32_inductor_ma"]=board.inductor_ma;
       d["stm32_load_ma"]=board.load_ma;
       d["stm32_battery_temp_cC"]=board.battery_temp_cC;
+      d["stm32_sample_age_at_send_ms"]=uint32_t(board.uptime_ms-board.sample_ms);
+      d["stm32_sample_estimated_age_ms"]=
+          uint32_t(board.uptime_ms-board.sample_ms)+stm32Link.frameAgeMs(linkNow);
     }
   }
   if(d.overflowed()||measureJson(d)>=sizeof(out))return false;

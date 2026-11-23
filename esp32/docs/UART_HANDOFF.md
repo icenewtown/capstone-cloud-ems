@@ -14,6 +14,8 @@ GitHub `main` 的 ESP-05 实际运行路径：`模拟数值 → ESP32 → MQTT/T
 
 `status` 还给出从 ESP32 启动起的 `stm32_uart_bytes_seen`、`stm32_frames_accepted`、`stm32_frames_bad`、`stm32_frames_out_of_order`、`stm32_lines_overflow`。它们帮助区分无字节、坏帧、旧序号和超长行；32 位计数会回绕。
 
+链路新鲜时，`status` 给出 `stm32_board_uptime_ms` 与 `stm32_frame_age_ms`（ESP32 收到该帧至发布状态的时间）。测量也新鲜时，另给出 `stm32_sample_age_at_send_ms`（板端打帧时的 ADC 年龄）及两段时间相加的 `stm32_sample_estimated_age_ms`。后者是诊断估计值，未计入串口在途延迟；所有年龄只随对应的新鲜字段一起出现，不把旧测量重新标成当前值。
+
 独立的 [USB 串口诊断固件](../firmware/stm32_uart_probe/stm32_uart_probe.ino) 已在 2026-11-23 烧录到 COM5 的 ESP32-D0WD-V3，Flash 写入校验通过，USB 串口可见每 5 秒一次的 `UART_PROBE` 心跳。用户确认此时只连了 ESP32 USB，两板没有接线；`bytes=0` 是预期结果。此诊断固件不联网、不发布 MQTT、不发送 UART 命令。烧录前的 4 MB Flash 完整备份位于用户电脑的本地 Temp 目录，文件名 `capstone-esp32-COM5-before-uart-probe-20261123.bin`；其中可能包含原有设备凭据，需私下保存。
 
 当前帧没有板端启动 ID。ESP32 在 3 秒链路新鲜窗口内只接受向前递增的帧序号；单凭板端 uptime 变小不能判为重启。超过 3 秒无有效帧后允许重新建立序号基线。这样板端快速重启时最多会暂时丢弃新帧，避免在线期间把倒退的旧帧当作新测量；在引入控制命令前仍需设计明确的板端会话标识与防重放规则。

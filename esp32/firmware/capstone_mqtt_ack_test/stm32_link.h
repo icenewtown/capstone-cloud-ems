@@ -167,6 +167,10 @@ class Receiver {
   bool measurementFresh(uint32_t now_ms) const {
     return linkFresh(now_ms) && frame_.measurement_valid;
   }
+  // Use only when linkFresh(now_ms) is true. Both clocks are ESP32 millis().
+  uint32_t frameAgeMs(uint32_t now_ms) const {
+    return uint32_t(now_ms - last_ms_);
+  }
   const Frame &frame() const { return frame_; }
   const Stats &stats() const { return stats_; }
  private:
