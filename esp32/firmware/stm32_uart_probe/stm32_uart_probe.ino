@@ -1,4 +1,4 @@
-// USB serial observer for the MPPT board's 3.3 V USART1 TX on J7-3.
+// USB serial observer for the MPPT board's 3.3 V UART TX on J4-3 UEXT.
 // ESP32 GPIO16 is RX. No UART TX pin, Wi-Fi, MQTT, or actuator is used.
 #include <Arduino.h>
 
@@ -15,7 +15,7 @@ void setup() {
   Serial.begin(115200);
   Serial2.begin(BOARD_BAUD, SERIAL_8N1, BOARD_RX_PIN, -1);
   delay(500);
-  Serial.println("UART_PROBE ready: STM32 J7-3 -> GPIO16, J7-4 -> GND");
+  Serial.println("UART_PROBE ready: STM32 J4-3 -> GPIO16, J4-2 -> GND");
   Serial.println("UART_PROBE read only; no Wi-Fi, MQTT, or board commands");
 }
 

@@ -2,6 +2,8 @@
 
 ## 先确认当前边界
 
+2026-11-24 实物接线使用 STM32 板的 J4 UEXT：J4-3（USART2 TX／PA2）→ ESP32 GPIO16，J4-2（GND）→ ESP32 GND。STM32 已烧录 `BOARD_LINK_UEXT=1`、`POWER_STAGE_ARMED=0` 的 Buck 镜像；ESP32 USB UART 探针实收连续 `MPPT1` 帧（序号 13–22），其中 `power_armed=0`。探针启动文字仍写 J7，这是旧接线说明，实际接收引脚 GPIO16 没变。随后烧录并校验了本地只读 MQTT 集成固件；ESP32 连接 `Staff` Wi-Fi、NTP 和 Broker TLS/MQTT。独立 MQTT 订阅者于 2026-11-24T04:27:12Z 收到非 retained 的新 `esp32-002/status`：`execution_mode=diagnostic`、`simulated=false`、`controller_applied=false`、`stm32_uart_link_fresh=true`、`stm32_frame_sequence=1120`、`stm32_fault_mask=65537`、`stm32_power_armed=false`。这证实只读状态送达 Broker；原始 ADC 值未经实物校准、故障位非零，尚不能当作完整 EMS telemetry。
+
 GitHub `main` 的 ESP-05 实际运行路径：`模拟数值 → ESP32 → MQTT/TLS → EMS`，以及 `EMS command → ESP32 校验/去重 → 模拟接受 → mock ACK`。
 
 要补齐的硬件路径：`STM32 测量帧 → ESP32 解析 → telemetry`，以及 `有效 command → ESP32 串口发送 → STM32 本地检查/执行 → 反馈帧 → ESP32/EMS`。

@@ -137,6 +137,7 @@ bool publishStatus() {
   d["command_handling"]=ENABLE_MOCK_COMMANDS ? "validate_ack_mock" : "disabled";
   d["execution_mode"]=BOARD_LINK_DIAGNOSTIC ? "diagnostic" : "mock";
   d["simulated"]=!BOARD_LINK_DIAGNOSTIC;d["controller_applied"]=false;
+  d["hardware_control_ready"]=false;
   if(ENABLE_MOCK_COMMANDS){
     d["mock_max_power_w"]=MOCK_MAX_POWER_W;d["mock_apply_count"]=mockApplyCount;
     d["mock_active"]=mockActive;d["sequence_storage_ok"]=sequenceReady;
@@ -246,7 +247,7 @@ bool connectBroker() {
 
 void setup() {
   Serial.begin(115200);
-  // Candidate board link: MPPT J7-3 (TX) -> ESP32 GPIO16 (RX), common GND.
+  // Board link: MPPT J4-3 UEXT (USART2 TX) -> GPIO16 RX, J4-2 -> GND.
   // No TX pin is assigned; this candidate cannot drive the board's RX line.
   Serial2.begin(115200, SERIAL_8N1, 16, -1);
   delay(1000);
