@@ -64,3 +64,21 @@ The firmware must check schema, target device, freshness, permitted mode, and lo
 ```
 
 `accepted` means local validation accepted the command; it is not proof of achieved output power. Confirm physical execution through subsequent telemetry and STM32 state feedback.
+
+## EMS command publication gate
+
+The EMS parses telemetry from the three mapped devices for model decisions. It
+publishes no commands by default. With `MQTT_COMMANDS_ENABLED=true`, it requires
+each device's telemetry to say `simulated:false` and include a `boot_id` matching
+its latest status. Each status must be online, schema version 1, recent (20 s
+by default via `MQTT_STATUS_STALE_AFTER_S`), and explicitly report
+`execution_mode:"real"`, `simulated:false`, `hardware_control_ready:true`,
+`stm32_uart_link_fresh:true`, `stm32_measurement_fresh:true`,
+`stm32_power_armed:true`, and `stm32_fault_mask:0`. A broker reconnect clears
+the cached telemetry and status; fresh messages are required afterward.
+
+`hardware_control_ready` is reserved for a future firmware that has been
+validated for physical control. The present ESP32 mock and read-only diagnostic
+firmware report `false`, so neither can trigger EMS command publication. The
+readiness fields are supervisory evidence only: STM32 must still enforce its
+own limits and reject unsafe commands locally.
