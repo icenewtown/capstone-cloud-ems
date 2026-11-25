@@ -6,7 +6,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 
 echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
-export default function Chart({ option, height = 300 }) {
+export default function Chart({ option, height = 300, label }) {
   const ref = useRef(null)
   useEffect(() => {
     const chart = echarts.init(ref.current, null, { renderer: 'canvas' })
@@ -15,5 +15,5 @@ export default function Chart({ option, height = 300 }) {
     observer.observe(ref.current)
     return () => { observer.disconnect(); chart.dispose() }
   }, [option])
-  return <div ref={ref} role="img" aria-label="数据趋势图" style={{ width: '100%', height }} />
+  return <div ref={ref} role="img" aria-label={label} style={{ width: '100%', height }} />
 }

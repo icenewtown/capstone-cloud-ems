@@ -5,6 +5,12 @@ read-only; a separate operator login exposes commands for **one** mapped
 STM32–ESP32 pair (`esp32-002`). The three-node EMS simulation is on its own page
 and is always marked synthetic.
 
+The header offers Chinese and English. The choice is saved in browser local
+storage and applies to the live view, EMS simulation, operator view, chart
+labels, and known API status/reason codes. Unknown device reason codes remain
+visible verbatim for diagnosis; switching languages never changes MQTT or
+control payloads.
+
 ## Evidence and release state (2026-11-25)
 
 The UI and API are implemented and pass local tests/build. They have **not**

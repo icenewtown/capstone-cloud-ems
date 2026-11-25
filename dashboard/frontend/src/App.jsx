@@ -1,13 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import Chart from './Chart.jsx'
-
-const qualityLabel = {
-  verified_live: '实物实时',
-  no_verified_measurement: '测量待验证',
-  diagnostic_or_simulated: '诊断／模拟',
-  stale_or_offline: '数据已过期',
-  pending_validation: '待验收'
-}
+import { initialLanguage, translate } from './i18n.js'
 
 async function getJson(url, options) {
   const response = await fetch(url, { credentials: 'same-origin', ...options })
@@ -16,8 +9,8 @@ async function getJson(url, options) {
   return data
 }
 
-function clock(value) {
-  return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
+function clock(value, language) {
+  return value ? new Date(value).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN', { hour12: false }) : '—'
 }
 
 function metric(value, unit, decimals = 2) {
@@ -43,24 +36,24 @@ function panelOption(x, series, units = '', dualAxis = false) {
   return option
 }
 
-function NodeCard({ node, index, connected, isControl }) {
+function NodeCard({ node, index, connected, isControl, t, language }) {
   const valid = connected && node?.quality === 'verified_live'
   const m = valid ? node.measurement : null
   const quality = connected ? node?.quality : 'stale_or_offline'
   return <article className={`node-card ${valid ? 'node-live' : ''}`}>
-    <div className="node-top"><span className="node-index">0{index + 1}</span><span className={`badge ${valid ? 'good' : 'muted'}`}>{qualityLabel[quality] || '待验收'}</span></div>
+    <div className="node-top"><span className="node-index">0{index + 1}</span><span className={`badge ${valid ? 'good' : 'muted'}`}>{t(quality)}</span></div>
     <div className="node-name">NODE {String(index + 1).padStart(2, '0')}</div>
-    <div className="node-sub">{node?.device_id || '未映射'} · {isControl ? 'MPPT 实物链路' : '微电网节点'}</div>
+    <div className="node-sub">{node?.device_id || t('unmapped')} · {isControl ? t('realLink') : t('gridNode')}</div>
     <div className="node-metrics">
-      <div><span>电池电压</span><strong>{metric(m?.vbat_v, 'V')}</strong></div>
-      <div><span>电池电流</span><strong>{metric(m?.ibat_a, 'A')}</strong></div>
-      <div><span>故障</span><strong>{valid ? `0x${Number(node.fault_mask ?? 0).toString(16).padStart(8, '0')}` : '—'}</strong></div>
+      <div><span>{t('batteryVoltage')}</span><strong>{metric(m?.vbat_v, 'V')}</strong></div>
+      <div><span>{t('batteryCurrent')}</span><strong>{metric(m?.ibat_a, 'A')}</strong></div>
+      <div><span>{t('fault')}</span><strong>{valid ? `0x${Number(node.fault_mask ?? 0).toString(16).padStart(8, '0')}` : '—'}</strong></div>
     </div>
-    <div className="node-footer">最新实测：{valid ? clock(node.measurement_time_utc) : '暂无经验证数据'}</div>
+    <div className="node-footer">{t('latestMeasurement')}{valid ? clock(node.measurement_time_utc, language) : t('noVerifiedData')}</div>
   </article>
 }
 
-function LiveView({ snapshot, connected }) {
+function LiveView({ snapshot, connected, t, language }) {
   const nodes = snapshot?.nodes || Array.from({ length: 3 }, (_, i) => ({ device_id: `esp32-00${i + 1}`, quality: 'pending_validation' }))
   const [history, setHistory] = useState([])
   useEffect(() => {
@@ -74,31 +67,31 @@ function LiveView({ snapshot, connected }) {
     return () => { alive = false; clearInterval(timer) }
   }, [snapshot?.control_device_id])
   const chart = useMemo(() => panelOption(
-    history.map(p => new Date(p.timestamp_utc).toLocaleTimeString('zh-CN', { hour12: false })),
-    [{ name: '电池电压 V', data: history.map(p => p.values.vbat_v ?? null) },
-     { name: '电池电流 A', data: history.map(p => p.values.ibat_a ?? null) }]
-  ), [history])
+    history.map(p => new Date(p.timestamp_utc).toLocaleTimeString(language === 'en' ? 'en-US' : 'zh-CN', { hour12: false })),
+    [{ name: `${t('batteryVoltage')} V`, data: history.map(p => p.values.vbat_v ?? null) },
+     { name: `${t('batteryCurrent')} A`, data: history.map(p => p.values.ibat_a ?? null) }]
+  ), [history, language])
   const liveCount = connected ? nodes.filter(n => n.quality === 'verified_live').length : 0
   const controlNode = nodes.find(n => n.device_id === snapshot?.control_device_id)
   return <>
     <section className="summary-grid">
-      <div className="summary-card"><span>实物实时节点</span><strong>{liveCount}<small> / 3</small></strong><em>仅统计经验证测量</em></div>
-      <div className="summary-card"><span>控制链路</span><strong>{connected && controlNode?.quality === 'verified_live' ? '可观察' : '待验收'}</strong><em>STM32 · ESP32 · MQTT</em></div>
-      <div className="summary-card"><span>数据更新时间</span><strong className="small-strong">{clock(snapshot?.server_time_utc)}</strong><em>服务器 UTC 数据时间</em></div>
+      <div className="summary-card"><span>{t('realNodeCount')}</span><strong>{liveCount}<small> / 3</small></strong><em>{t('verifiedOnly')}</em></div>
+      <div className="summary-card"><span>{t('controlLink')}</span><strong>{connected && controlNode?.quality === 'verified_live' ? t('observable') : t('pending_validation')}</strong><em>STM32 · ESP32 · MQTT</em></div>
+      <div className="summary-card"><span>{t('updatedAt')}</span><strong className="small-strong">{clock(snapshot?.server_time_utc, language)}</strong><em>{t('serverUtc')}</em></div>
     </section>
     <section className="panel topology">
-      <div className="section-heading"><div><span className="eyebrow">ENERGY NETWORK</span><h2>三节点微电网</h2></div><span className="subtle">未验收节点不填充模拟数值</span></div>
-      <div className="network"><div className="bus"><span>DC BUS</span><strong>实时拓扑</strong><small>仅对已验证路径显示能量流</small></div><div className="node-grid">{nodes.map((n, i) => <NodeCard key={n.device_id} node={n} index={i} connected={connected} isControl={n.device_id === snapshot?.control_device_id} />)}</div></div>
+      <div className="section-heading"><div><span className="eyebrow">ENERGY NETWORK</span><h2>{t('microgrid')}</h2></div><span className="subtle">{t('noSyntheticFill')}</span></div>
+      <div className="network"><div className="bus"><span>DC BUS</span><strong>{t('topology')}</strong><small>{t('verifiedFlowOnly')}</small></div><div className="node-grid">{nodes.map((n, i) => <NodeCard key={n.device_id} node={n} index={i} connected={connected} isControl={n.device_id === snapshot?.control_device_id} t={t} language={language} />)}</div></div>
     </section>
     <section className="panel trend">
-      <div className="section-heading"><div><span className="eyebrow">LIVE TELEMETRY</span><h2>最近 60 分钟</h2></div><span className="subtle">数据来源：已验证的实物遥测</span></div>
-      {connected && history.length ? <Chart option={chart} /> : <div className="empty-chart">暂无经验证的电压与电流历史数据</div>}
-      <p className="footnote">板上没有独立 PV 输入电流传感器；页面不把 PV 输入功率或效率标为板载实测。</p>
+      <div className="section-heading"><div><span className="eyebrow">LIVE TELEMETRY</span><h2>{t('recentHour')}</h2></div><span className="subtle">{t('verifiedSource')}</span></div>
+      {connected && history.length ? <Chart option={chart} label={t('chartLabel')} /> : <div className="empty-chart">{t('noHistory')}</div>}
+      <p className="footnote">{t('noPvSensor')}</p>
     </section>
   </>
 }
 
-function SimulationView() {
+function SimulationView({ t }) {
   const [data, setData] = useState(null)
   const [cursor, setCursor] = useState(0)
   useEffect(() => { getJson('/api/public/simulation').then(setData).catch(() => setData({ available: false, points: [] })) }, [])
@@ -106,35 +99,36 @@ function SimulationView() {
   const current = points[Math.min(cursor, points.length - 1)]
   const option = useMemo(() => panelOption(
     points.map(p => `${p.time_h.toFixed(1)}h`),
-    [{ name: '交易价格 token/Wh', data: points.map(p => p.price_token_per_Wh) },
-     { name: '母线电压 V', data: points.map(p => p.vbus_V) }], '', true
-  ), [points])
+    [{ name: t('price'), data: points.map(p => p.price_token_per_Wh) },
+     { name: t('busVoltage'), data: points.map(p => p.vbus_V) }], '', true
+  ), [points, t])
   return <section className="panel simulation">
-    <div className="section-heading"><div><span className="eyebrow">THREE-NODE EMS MODEL</span><h2>EMS 24 小时算法仿真</h2></div><span className="badge simulation-badge">仿真数据 · 非实物</span></div>
-    <p className="intro">独立展示三节点角色、交易和母线保护的合成结果。这里的数据不参与设备控制。</p>
+    <div className="section-heading"><div><span className="eyebrow">THREE-NODE EMS MODEL</span><h2>{t('simTitle')}</h2></div><span className="badge simulation-badge">{t('simBadge')}</span></div>
+    <p className="intro">{t('simIntro')}</p>
     {data?.available ? <>
-      <div className="sim-cards">{[1, 2, 3].map(i => <div className="summary-card" key={i}><span>NODE 0{i}</span><strong>{current?.[`role_node_${i}`] || '—'}</strong><em>SOC {metric(current?.[`soc_node_${i}`], '%', 1)}</em></div>)}</div>
-      <div className="sim-stats"><span>仿真时刻 <b>{current?.time_h.toFixed(1)} h</b></span><span>交易能量 <b>{metric(current?.traded_energy_Wh, 'Wh', 3)}</b></span><span>母线状态 <b>{current?.trading_status || '—'}</b></span></div>
-      <input className="time-slider" type="range" min="0" max={Math.max(0, points.length - 1)} value={cursor} onChange={e => setCursor(Number(e.target.value))} aria-label="选择仿真时刻" />
-      <Chart option={option} height={350} />
-      <p className="footnote">每个点汇总 5 分钟合成输出；价格与电压使用该窗口末值，交易能量为窗口内累计。</p>
-    </> : <div className="empty-chart">尚未安装可复现的 EMS 仿真输出文件</div>}
+      <div className="sim-cards">{[1, 2, 3].map(i => <div className="summary-card" key={i}><span>NODE 0{i}</span><strong>{current ? t(current[`role_node_${i}`]) : '—'}</strong><em>SOC {metric(current?.[`soc_node_${i}`], '%', 1)}</em></div>)}</div>
+      <div className="sim-stats"><span>{t('simTime')} <b>{current?.time_h.toFixed(1)} h</b></span><span>{t('tradedEnergy')} <b>{metric(current?.traded_energy_Wh, 'Wh', 3)}</b></span><span>{t('busStatus')} <b>{current ? t(current.trading_status) : '—'}</b></span></div>
+      <input className="time-slider" type="range" min="0" max={Math.max(0, points.length - 1)} value={cursor} onChange={e => setCursor(Number(e.target.value))} aria-label={t('selectSimTime')} />
+      <Chart option={option} height={350} label={t('chartLabel')} />
+      <p className="footnote">{t('simFootnote')}</p>
+    </> : <div className="empty-chart">{t('noSimData')}</div>}
   </section>
 }
 
-function OperatorView() {
+function OperatorView({ t, language }) {
   const [session, setSession] = useState(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [readiness, setReadiness] = useState(null)
   const [commands, setCommands] = useState([])
   const [power, setPower] = useState('1')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(null)
+  const noticeText = notice ? t(notice.key, ...notice.args.map(arg => t(arg))) : ''
   useEffect(() => { getJson('/api/session').then(setSession).catch(() => {}) }, [])
   useEffect(() => {
     if (!session) return
     const refresh = () => Promise.all([getJson('/api/operator/readiness'), getJson('/api/operator/commands')])
-      .then(([r, c]) => { setReadiness(r); setCommands(c.commands) }).catch(e => setNotice(e.message))
+      .then(([r, c]) => { setReadiness(r); setCommands(c.commands) }).catch(e => setNotice({ key: e.message, args: [] }))
     refresh()
     const timer = setInterval(refresh, 3000)
     return () => clearInterval(timer)
@@ -143,33 +137,39 @@ function OperatorView() {
     event.preventDefault()
     try {
       const result = await getJson('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) })
-      setSession(result); setPassword(''); setNotice('已登录')
-    } catch (error) { setNotice(`登录失败：${error.message}`) }
+      setSession(result); setPassword(''); setNotice({ key: 'loggedIn', args: [] })
+    } catch (error) { setNotice({ key: 'loginError', args: [error.message] }) }
   }
   async function issue(mode) {
-    if (!window.confirm(mode === 'STOP' ? '确认请求 STM32 停止充电？' : `确认请求 ${power} W Buck 充电？`)) return
+    if (!window.confirm(mode === 'STOP' ? t('confirmStop') : t('confirmCharge', power))) return
     try {
       const result = await getJson('/api/operator/command', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf },
         body: JSON.stringify({ device_id: readiness.device_id, mode, target_power_w: mode === 'STOP' ? 0 : Number(power), idempotency_key: crypto.randomUUID(), confirmed: true })
       })
       setNotice(result.status === 'publish_unknown'
-        ? `命令 ${result.command_id}：MQTT 发布结果未知，可能已送达。请先核对回执；新的充电请求会保持锁定。`
-        : `命令 ${result.command_id}：${result.status}。等待 STM32 回执和实测确认。`)
-    } catch (error) { setNotice(`命令未执行：${error.message}`) }
+        ? { key: 'publishUnknown', args: [result.command_id] }
+        : { key: 'commandAwaiting', args: [result.command_id, result.status] })
+    } catch (error) { setNotice({ key: 'commandError', args: [error.message] }) }
   }
   async function logout() {
     try { await getJson('/api/logout', { method: 'POST', headers: { 'X-CSRF-Token': session.csrf } }) } catch { /* clear local view */ }
     setSession(null); setReadiness(null); setCommands([])
   }
-  if (!session) return <section className="panel login-panel"><span className="eyebrow">OPERATOR ACCESS</span><h2>操作员登录</h2><p>公共页面始终只读；只有授权操作员可请求单套设备的 Buck 充电与停止。</p><form onSubmit={login}><label>用户名<input value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required /></label><label>密码<input value={password} onChange={e => setPassword(e.target.value)} type="password" autoComplete="current-password" required /></label><button type="submit">登录控制台</button></form>{notice && <p className="notice">{notice}</p>}</section>
-  return <div className="operator-grid"><section className="panel"><div className="section-heading"><div><span className="eyebrow">OPERATOR CONSOLE</span><h2>单套实物控制</h2></div><button className="ghost" onClick={logout}>退出 {session.username}</button></div><div className="readiness"><span>设备：{readiness?.device_id || '—'}</span><span className={`badge ${readiness?.blocker ? 'warn' : 'good'}`}>{readiness?.blocker || '可提交充电请求'}</span></div><label className="power-input">目标充电功率 W<input type="number" min="0.1" step="0.1" max={readiness?.max_charge_w || 0} value={power} onChange={e => setPower(e.target.value)} /></label><div className="control-buttons"><button disabled={!!readiness?.blocker} onClick={() => issue('CHARGE')}>确认充电目标</button><button className="stop" disabled={!readiness?.stop_available} onClick={() => issue('STOP')}>停止充电</button></div><p className="footnote">发送成功不等于硬件执行。只有 STM32 回执和后续实测确认，页面才显示完成。</p>{notice && <p className="notice">{notice}</p>}</section><section className="panel"><span className="eyebrow">COMMAND AUDIT</span><h2>命令与回执</h2><div className="command-list">{commands.length ? commands.map(c => <div className="command-item" key={c.command_id}><span><b>{c.mode}</b> {metric(c.target_power_w, 'W', 1)}<small>{clock(c.created_utc)} · {c.issued_by}</small></span><span className={`badge ${c.status === 'verified_output' ? 'good' : ['rejected', 'publish_failed', 'publish_unknown', 'timed_out', 'output_unverified'].includes(c.status) ? 'warn' : 'muted'}`}>{c.status}{c.reason ? ` · ${c.reason}` : ''}</span></div>) : <div className="empty-chart">暂无命令记录</div>}</div></section></div>
+  if (!session) return <section className="panel login-panel"><span className="eyebrow">OPERATOR ACCESS</span><h2>{t('operatorLogin')}</h2><p>{t('loginIntro')}</p><form onSubmit={login}><label>{t('username')}<input value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required /></label><label>{t('password')}<input value={password} onChange={e => setPassword(e.target.value)} type="password" autoComplete="current-password" required /></label><button type="submit">{t('loginButton')}</button></form>{noticeText && <p className="notice">{noticeText}</p>}</section>
+  return <div className="operator-grid"><section className="panel"><div className="section-heading"><div><span className="eyebrow">OPERATOR CONSOLE</span><h2>{t('operatorConsole')}</h2></div><button className="ghost" onClick={logout}>{t('logout')} {session.username}</button></div><div className="readiness"><span>{t('device')}{readiness?.device_id || '—'}</span><span className={`badge ${readiness?.blocker ? 'warn' : 'good'}`}>{readiness?.blocker ? t(readiness.blocker) : t('chargeReady')}</span></div><label className="power-input">{t('targetPower')}<input type="number" min="0.1" step="0.1" max={readiness?.max_charge_w || 0} value={power} onChange={e => setPower(e.target.value)} /></label><div className="control-buttons"><button disabled={!!readiness?.blocker} onClick={() => issue('CHARGE')}>{t('chargeButton')}</button><button className="stop" disabled={!readiness?.stop_available} onClick={() => issue('STOP')}>{t('stopButton')}</button></div><p className="footnote">{t('controlFootnote')}</p>{noticeText && <p className="notice">{noticeText}</p>}</section><section className="panel"><span className="eyebrow">COMMAND AUDIT</span><h2>{t('commandAudit')}</h2><div className="command-list">{commands.length ? commands.map(c => <div className="command-item" key={c.command_id}><span><b>{t(c.mode)}</b> {metric(c.target_power_w, 'W', 1)}<small>{clock(c.created_utc, language)} · {c.issued_by}</small></span><span className={`badge ${c.status === 'verified_output' ? 'good' : ['rejected', 'publish_failed', 'publish_unknown', 'timed_out', 'output_unverified'].includes(c.status) ? 'warn' : 'muted'}`}>{t(c.status)}{c.reason ? ` · ${t(c.reason)}` : ''}</span></div>) : <div className="empty-chart">{t('noCommands')}</div>}</div></section></div>
 }
 
 export default function App() {
   const [tab, setTab] = useState('live')
+  const [language, setLanguage] = useState(initialLanguage)
   const [snapshot, setSnapshot] = useState(null)
   const [connected, setConnected] = useState(false)
+  const t = useMemo(() => (key, ...args) => translate(language, key, ...args), [language])
+  useEffect(() => {
+    document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN'
+    try { localStorage.setItem('capstone-dashboard-language', language) } catch { /* storage may be unavailable */ }
+  }, [language])
   useEffect(() => {
     getJson('/api/public/snapshot').then(setSnapshot).catch(() => {})
     const source = new EventSource('/api/public/stream')
@@ -177,5 +177,5 @@ export default function App() {
     source.onerror = () => setConnected(false)
     return () => source.close()
   }, [])
-  return <div className="app-shell"><div className="ambient ambient-one" /><div className="ambient ambient-two" /><header className="topbar"><div className="brand"><span className="brand-mark">◈</span><div><b>CAPSTONE <span>MICROGRID</span></b><small>LIVE ENERGY OBSERVATORY</small></div></div><nav><button className={tab === 'live' ? 'active' : ''} onClick={() => setTab('live')}>实时总览</button><button className={tab === 'sim' ? 'active' : ''} onClick={() => setTab('sim')}>EMS 仿真</button><button className={tab === 'operator' ? 'active' : ''} onClick={() => setTab('operator')}>操作员</button></nav><div className={`connection ${connected ? 'is-connected' : ''}`}><i />{connected ? '页面连接在线' : '页面连接断开'}</div></header><main><div className="hero"><div><span className="eyebrow">DC MICROGRID / CAPSTONE II</span><h1>{tab === 'live' ? '微电网实时总览' : tab === 'sim' ? 'EMS 算法仿真' : '设备控制台'}</h1><p>{tab === 'live' ? '实物状态、数据质量与能量路径一目了然' : tab === 'sim' ? '三节点交易模型 · 与实物数据明确分离' : '仅授权操作员 · 单套 Buck 充电控制'}</p></div><div className="hero-orbit" aria-hidden="true"><span /></div></div>{tab === 'live' ? <LiveView snapshot={snapshot} connected={connected} /> : tab === 'sim' ? <SimulationView /> : <OperatorView />}</main><footer>CAPSTONE · 真实测量与算法仿真分别标注 · 服务时间 {clock(snapshot?.server_time_utc)}</footer></div>
+  return <div className="app-shell"><div className="ambient ambient-one" /><div className="ambient ambient-two" /><header className="topbar"><div className="brand"><span className="brand-mark">◈</span><div><b>CAPSTONE <span>MICROGRID</span></b><small>LIVE ENERGY OBSERVATORY</small></div></div><nav><button className={tab === 'live' ? 'active' : ''} onClick={() => setTab('live')}>{t('navLive')}</button><button className={tab === 'sim' ? 'active' : ''} onClick={() => setTab('sim')}>{t('navSim')}</button><button className={tab === 'operator' ? 'active' : ''} onClick={() => setTab('operator')}>{t('navOperator')}</button></nav><div className="language-switch" role="group" aria-label="Language / 语言"><button type="button" className={language === 'zh' ? 'active' : ''} aria-pressed={language === 'zh'} onClick={() => setLanguage('zh')}>中文</button><button type="button" className={language === 'en' ? 'active' : ''} aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>EN</button></div><div className={`connection ${connected ? 'is-connected' : ''}`}><i />{connected ? t('connected') : t('disconnected')}</div></header><main><div className="hero"><div><span className="eyebrow">DC MICROGRID / CAPSTONE II</span><h1>{tab === 'live' ? t('heroLive') : tab === 'sim' ? t('heroSim') : t('heroOperator')}</h1><p>{tab === 'live' ? t('heroLiveSub') : tab === 'sim' ? t('heroSimSub') : t('heroOperatorSub')}</p></div><div className="hero-orbit" aria-hidden="true"><span /></div></div>{tab === 'live' ? <LiveView snapshot={snapshot} connected={connected} t={t} language={language} /> : tab === 'sim' ? <SimulationView t={t} /> : <OperatorView t={t} language={language} />}</main><footer>{t('footer')} {clock(snapshot?.server_time_utc, language)}</footer></div>
 }
