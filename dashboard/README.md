@@ -108,6 +108,20 @@ docker compose -f dashboard/compose.private.yaml up -d --build
 curl -fsS http://127.0.0.1:18080/health
 ```
 
+On a small ECS, build the verified frontend on a development machine, transfer
+only `frontend/dist/` into the private staging checkout, then use the
+Python-only `Dockerfile.prebuilt` to avoid running Vite on the server:
+
+```sh
+docker compose -f dashboard/compose.private.yaml \
+  -f dashboard/compose.private.prebuilt.yaml build
+docker compose -f dashboard/compose.private.yaml \
+  -f dashboard/compose.private.prebuilt.yaml up -d --no-build
+```
+
+The static files must correspond to the same Git revision as the backend.
+They are ignored by Git and are never a source of verified live telemetry.
+
 For private review, use an SSH local port forward to `127.0.0.1:18080`. There
 is no need to open 18080 in the cloud firewall. The container has a read-only
 filesystem, a small writable runtime volume, no capabilities, and one Uvicorn
