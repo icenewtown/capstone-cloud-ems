@@ -1,0 +1,144 @@
+# CAPSTONE Dashboard v1
+
+Blue real-time DC microgrid dashboard for the CAPSTONE project. The public UI is
+read-only; a separate operator login exposes commands for **one** mapped
+STM32–ESP32 pair (`esp32-002`). The three-node EMS simulation is on its own page
+and is always marked synthetic.
+
+## Evidence and release state (2026-11-25)
+
+The UI and API are implemented and pass local tests/build. They have **not**
+been deployed publicly or verified against live MQTT. Current board evidence
+includes `fault_mask=0x10001` and `POWER_STAGE_ARMED=0`; a protected 3S Buck
+charge/stop test and actual STM32 command execution are outstanding. Keep
+`DASHBOARD_CONTROLS_ENABLED=false` and `MQTT_COMMANDS_ENABLED=false` until the
+hardware acceptance gate below is complete. No BMS or verified cell model has
+been provided yet, so do not connect a 3S pack for charging.
+
+## Local development
+
+Create the project's Conda environment and run the backend:
+
+```powershell
+cd dashboard
+conda env create -f environment.yml
+conda run -n capstone-dashboard python -m unittest discover -s tests -v
+conda run -n capstone-dashboard uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+From `dashboard/frontend`, run `npm ci` and `npm run build` to serve the static
+UI through the backend. `npm run dev` starts Vite with `/api` and `/health`
+proxied to port 8000. On a cloud-synced Windows drive, npm unpacking may fail;
+build in a local temporary checkout and copy `package-lock.json` and `dist/`
+back for local preview. The container build installs dependencies from the
+lock file directly inside its build stage.
+
+The runtime `.env` is copied from `.env.example`, kept outside Git, and loaded
+into the process/container environment. Use a random session secret of at least
+32 characters. For local HTTP testing set `DASHBOARD_SECURE_COOKIE=false`;
+production HTTPS must use `true`. Create an operator after the private Compose
+volume exists:
+
+```sh
+docker compose -f dashboard/compose.private.yaml run --rm dashboard \
+  python create_operator.py operator /app/runtime/operators.json
+```
+
+The password is entered without echo and stored as a scrypt hash in the private
+runtime volume. Sessions last eight hours and use HttpOnly, SameSite=Strict
+cookies plus Origin and CSRF checks. Login allows five failures per username/IP
+in 15 minutes. Use a reverse proxy only after the release gate.
+
+## Data contract and semantics
+
+The dashboard subscribes to `capstone/v1/<device_id>/{status,telemetry,ack}` and
+publishes only to `capstone/v1/esp32-002/command`, QoS 1 without retain. Give
+it a **separate** MQTT account with only those ACL rights. The existing EMS
+account remains command-disabled. The browser never receives MQTT credentials.
+
+Public measurements require a fresh, non-retained, real-mode status with a
+fresh STM32 UART link and zero STM32 fault mask. Telemetry must match the status
+`boot_id`, set `simulated:false`, `measurement_validated:true`, and
+`measurement_source:"stm32"`. Only the names in `validated_fields` are exposed;
+supported names are `vbus_v`, `vsolar_v`, `vbat_v`, `ibat_a`, `idcdc_a`, and
+`battery_temp_c`. SOC, PV input power, load power, and efficiency are never
+presented as board measurements by this version. The board has no dedicated PV
+input current sensor. The history API samples at most 1,200 points evenly from
+the requested interval and excludes data from another boot or an active fault.
+
+Example future **contract**, not an observed device message:
+
+```json
+{"schema_version":1,"device_id":"esp32-002","sequence":13,"timestamp_utc":"2026-11-25T08:00:00Z","boot_id":"boot-1","simulated":false,"measurement_validated":true,"measurement_source":"stm32","validated_fields":["vbat_v","ibat_a"],"vbat_v":11.4,"ibat_a":0.3}
+```
+
+Operator CHARGE requests need fresh verified battery voltage/current, fresh
+real status, explicit hardware readiness, power stage armed and zero faults.
+STOP bypasses the board-readiness gate once server controls are enabled, so an
+operator can request shutdown during a fault. The STM32 must independently
+enforce limits, stale-data rejection, command expiry, duplicate IDs, faults and
+local timeout/STOP; this web service is supervisory only. Command states are
+`queued`, `published`, `publish_unknown`, `accepted`, `rejected`, `applied`,
+`verified_output`, `publish_failed`, `timed_out`, or `output_unverified`.
+`published` means Broker QoS 1 accepted the message, never that charging began.
+If PUBACK times out, `publish_unknown` records that delivery is uncertain;
+another CHARGE request stays blocked until a later STOP has STM32 execution
+feedback and verified zero output. An `accepted`/`applied` transition
+requires a fresh `source:"stm32"`, `simulated:false` ACK for the same command,
+device and boot. `verified_output` additionally needs a newer individually
+validated battery-side power measurement. The present ESP32 firmware does not
+yet produce this full contract; the operator gate therefore stays closed.
+
+`GET /api/public/snapshot`, `/history`, `/stream` and `/simulation` are public.
+`/api/session`, `/api/operator/*`, and command submission require login. The
+simulation is read from `cloud_ems_python/ems_24h_log.csv` and never feeds
+the live control gate.
+
+## Private server staging
+
+The Compose file publishes only `127.0.0.1:18080`; it does not open a public
+port or alter Home Assistant or the owner-managed Broker. Build as the
+non-privileged rootless Docker owner from the repository root:
+
+```sh
+cp dashboard/.env.example dashboard/.env
+# edit the ignored .env; keep controls disabled
+docker compose -f dashboard/compose.private.yaml config
+docker compose -f dashboard/compose.private.yaml up -d --build
+curl -fsS http://127.0.0.1:18080/health
+```
+
+For private review, use an SSH local port forward to `127.0.0.1:18080`. There
+is no need to open 18080 in the cloud firewall. The container has a read-only
+filesystem, a small writable runtime volume, no capabilities, and one Uvicorn
+worker. SQLite retains 30 days by default.
+
+**Server MQTT connection is a separate gate.** The existing Broker certificate
+is for the public IP, while the ECS reportedly cannot reach its own public IP.
+Connecting to loopback with the current certificate would fail hostname
+validation. Resolve this with the infrastructure owner using a reachable
+endpoint covered by a trusted Broker certificate, then test TLS and a
+least-privilege dashboard account. Do not disable TLS hostname checks.
+
+## Public HTTPS release gate
+
+Before exposing the UI, collect: actual STM32 reject and apply ACKs through
+the ESP32/MQTT path; telemetry field calibration and current direction; stale,
+bad-frame, duplicate, disconnect and fault outcomes; a specified 3S cell and
+matching BMS/fuse; and a low-power Buck charge/STOP record with per-cell voltage,
+pack current and temperature. Keep three-node automatic EMS dispatch disabled.
+
+Once accepted, confirm the ECS public IP is stable, add only ports 80/443 in
+the host/cloud firewall, and have the owner install the reviewed
+`nginx-ip.example.conf` with `PUBLIC_IP` substituted. IP certificates are
+available from Let's Encrypt using Certbot 5.4+ `--webroot --ip-address` with
+the `shortlived` profile. They expire in 160 hours, so automated renewal and a
+web-server reload must be proven before release. Test staging issuance first,
+then production issuance and external HTTPS. Relevant official guidance:
+[Let's Encrypt IP GA](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)
+and [Certbot IP instructions](https://letsencrypt.org/2026/03/11/shorter-certs-certbot).
+
+Only after the physical control gate passes should the owner set a measured
+`DASHBOARD_MAX_CHARGE_W` and change `DASHBOARD_CONTROLS_ENABLED=true`.
+The dashboard remains limited to the single mapped device; three-node
+simulation has no command path.

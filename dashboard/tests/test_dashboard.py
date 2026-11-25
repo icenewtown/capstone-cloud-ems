@@ -1,0 +1,193 @@
+"""Safety and provenance checks; no broker or physical board is touched."""
+
+from dataclasses import replace
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import tempfile
+import time
+import unittest
+
+from fastapi.testclient import TestClient
+
+from app.auth import password_hash, read_session
+from app.config import Settings
+from app.core import DashboardCore
+from app.main import create_app
+from app.store import Store
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class DashboardTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.settings = replace(
+            Settings.from_env(), data_dir=root, operators_file=root / "operators.json",
+            session_secret="test-only-session-secret-0123456789", controls_enabled=False,
+            max_charge_w=5, secure_cookie=False,
+        )
+        self.store = Store(root / "dashboard.db")
+        self.core = DashboardCore(self.settings, self.store)
+        self.device = self.settings.control_device_id
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def ingest(self, kind: str, **fields):
+        payload = {"schema_version": 1, "device_id": self.device,
+                   "timestamp_utc": now(), "boot_id": "boot-1", **fields}
+        return self.core.ingest(f"capstone/v1/{self.device}/{kind}", json.dumps(payload).encode())
+
+    def status(self, **changes):
+        data = {"sequence": int(time.time_ns()), "state": "online", "execution_mode": "real",
+                "simulated": False, "hardware_control_ready": True,
+                "stm32_uart_link_fresh": True, "stm32_measurement_fresh": True,
+                "stm32_power_armed": True, "stm32_fault_mask": 0}
+        return self.ingest("status", **(data | changes))
+
+    def telemetry(self, **changes):
+        data = {"sequence": int(time.time_ns()), "simulated": False,
+                "measurement_validated": True, "measurement_source": "stm32",
+                "validated_fields": ["vbat_v", "ibat_a"], "vbat_v": 11.4,
+                "ibat_a": 0.3, "soc_pct": 95, "pgen_w": 20}
+        return self.ingest("telemetry", **(data | changes))
+
+    def test_real_measurements_need_field_provenance(self):
+        self.status()
+        self.telemetry(validated_fields=["vbat_v"])
+        node = self.core.snapshot()["nodes"][1]
+        self.assertEqual(node["quality"], "verified_live")
+        self.assertEqual(node["measurement"], {"vbat_v": 11.4})
+        self.assertEqual(len(self.core.history(self.device, 10)), 1)
+        self.telemetry(sequence=int(time.time_ns()), measurement_source="esp32_estimate")
+        self.assertEqual(self.core.snapshot()["nodes"][1]["quality"], "no_verified_measurement")
+        self.status(stm32_fault_mask=0x10001)
+        self.assertEqual(self.core.history(self.device, 10), [])
+        self.assertEqual(self.core.control_blocker(), "server_control_disabled")
+
+    def test_retained_or_simulated_status_cannot_unlock(self):
+        self.status(simulated=True)
+        self.telemetry()
+        self.assertNotEqual(self.core.snapshot()["nodes"][1]["quality"], "verified_live")
+        self.assertEqual(self.core.history(self.device, 10), [])
+
+    def test_ack_requires_actual_stm32_and_does_not_regress(self):
+        self.status()
+        command = {"command_id": "cmd-1", "device_id": self.device, "mode": "STOP",
+                   "target_power_w": 0}
+        self.assertTrue(self.store.create_command(command, "tester", "unique-key-01"))
+        time.sleep(0.01)
+        self.ingest("ack", command_id="cmd-1", result="applied", source="esp32",
+                    simulated=False, controller_applied=True)
+        self.assertEqual(self.store.command_by_id("cmd-1")["status"], "queued")
+        self.ingest("ack", ack_sequence=2, command_id="cmd-1", result="applied",
+                    source="stm32", simulated=False, controller_applied=True)
+        self.assertEqual(self.store.command_by_id("cmd-1")["status"], "applied")
+        self.ingest("ack", ack_sequence=3, command_id="cmd-1", result="rejected",
+                    source="stm32", simulated=False, reason="late_duplicate")
+        self.assertEqual(self.store.command_by_id("cmd-1")["status"], "applied")
+
+    def test_operator_api_requires_origin_csrf_and_stays_locked(self):
+        self.settings.operators_file.write_text(
+            json.dumps({"tester": password_hash("very-long-test-password")}), encoding="utf-8")
+        with TestClient(create_app(self.settings, start_mqtt=False)) as client:
+            self.assertEqual(client.get("/api/operator/readiness").status_code, 401)
+            self.assertEqual(client.post("/api/login", json={"username": "tester",
+                "password": "very-long-test-password"}).status_code, 403)
+            login = client.post("/api/login", headers={"Origin": "http://testserver"},
+                json={"username": "tester", "password": "very-long-test-password"})
+            self.assertEqual(login.status_code, 200)
+            csrf = login.json()["csrf"]
+            body = {"device_id": self.device, "mode": "STOP", "target_power_w": 0,
+                    "idempotency_key": "test-key-123", "confirmed": True}
+            self.assertEqual(client.post("/api/operator/command", json=body,
+                headers={"Origin": "http://testserver"}).status_code, 403)
+            blocked = client.post("/api/operator/command", json=body,
+                headers={"Origin": "http://testserver", "X-CSRF-Token": csrf})
+            self.assertEqual(blocked.status_code, 423)
+            self.assertEqual(blocked.json()["detail"], "server_control_disabled")
+
+    def test_stop_can_publish_when_board_not_ready_but_charge_cannot(self):
+        settings = replace(self.settings, controls_enabled=True)
+        settings.operators_file.write_text(
+            json.dumps({"tester": password_hash("very-long-test-password")}), encoding="utf-8")
+        app = create_app(settings, start_mqtt=False)
+        published = []
+        app.state.broker.publish = lambda device, payload: published.append(payload) or "published"
+        with TestClient(app) as client:
+            session = client.post("/api/login", headers={"Origin": "http://testserver"},
+                json={"username": "tester", "password": "very-long-test-password"}).json()
+            headers = {"Origin": "http://testserver", "X-CSRF-Token": session["csrf"]}
+            stop = {"device_id": self.device, "mode": "STOP", "target_power_w": 0,
+                    "idempotency_key": "stop-key-123", "confirmed": True}
+            result = client.post("/api/operator/command", headers=headers, json=stop)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()["status"], "published")
+            self.assertEqual(client.post("/api/operator/command", headers=headers,
+                json=stop).json()["command_id"], result.json()["command_id"])
+            charge = stop | {"mode": "CHARGE", "target_power_w": 1,
+                             "idempotency_key": "charge-key-123"}
+            self.assertEqual(client.post("/api/operator/command", headers=headers,
+                json=charge).status_code, 423)
+            self.assertEqual(len(published), 1)
+
+    def test_publish_timeout_blocks_charge_until_verified_stop(self):
+        core = DashboardCore(replace(self.settings, controls_enabled=True), self.store)
+        self.status()
+        self.telemetry()
+        self.assertIsNone(core.control_blocker())
+        charge = {"command_id": "uncertain-charge", "device_id": self.device,
+                  "mode": "CHARGE", "target_power_w": 1}
+        self.store.create_command(charge, "tester", "charge-unknown-1")
+        self.store.update_command(charge["command_id"], "publish_unknown", "mqtt_puback_timeout")
+        self.assertEqual(core.control_blocker(), "previous_command_unresolved")
+        with self.store.connection() as db:
+            db.execute("UPDATE commands SET created_utc='2026-01-01T00:00:00.000Z' "
+                       "WHERE command_id='uncertain-charge'")
+        self.store.expire_commands()
+        self.assertEqual(self.store.command_by_id("uncertain-charge")["status"], "timed_out")
+        self.assertEqual(core.control_blocker(), "previous_command_unresolved")
+        stop = {"command_id": "confirmed-stop", "device_id": self.device,
+                "mode": "STOP", "target_power_w": 0}
+        self.store.create_command(stop, "tester", "stop-confirmed-1")
+        self.store.update_command(stop["command_id"], "applied")
+        self.store.update_command(stop["command_id"], "verified_output")
+        self.assertIsNone(core.control_blocker())
+
+    def test_stop_requires_disarmed_board_and_new_zero_output(self):
+        self.status()
+        stop = {"command_id": "stop-actual", "device_id": self.device,
+                "mode": "STOP", "target_power_w": 0}
+        self.store.create_command(stop, "tester", "stop-actual-key")
+        time.sleep(0.01)
+        self.ingest("ack", command_id="stop-actual", result="applied", source="stm32",
+                    simulated=False, controller_applied=True)
+        self.assertEqual(self.store.command_by_id("stop-actual")["status"], "applied")
+        time.sleep(0.01)
+        self.telemetry(active_command_id="stop-actual", measured_charge_power_w=0.02,
+                       validated_fields=["vbat_v", "ibat_a", "measured_charge_power_w"])
+        self.assertEqual(self.store.command_by_id("stop-actual")["status"], "applied")
+        self.status(stm32_power_armed=False, stm32_fault_mask=0x10001)
+        time.sleep(0.01)
+        self.telemetry(active_command_id="stop-actual", measured_charge_power_w=0.02,
+                       validated_fields=["vbat_v", "ibat_a", "measured_charge_power_w"])
+        self.assertEqual(self.store.command_by_id("stop-actual")["status"], "verified_output")
+
+    def test_login_rate_limit(self):
+        with TestClient(create_app(self.settings, start_mqtt=False)) as client:
+            for _ in range(5):
+                self.assertEqual(client.post("/api/login", headers={"Origin": "http://testserver"},
+                    json={"username": "tester", "password": "wrong"}).status_code, 401)
+            self.assertEqual(client.post("/api/login", headers={"Origin": "http://testserver"},
+                json={"username": "tester", "password": "wrong"}).status_code, 429)
+
+    def test_malformed_session_fails_closed(self):
+        self.assertIsNone(read_session(self.settings.session_secret, "a.%%%"))
+
+
+if __name__ == "__main__":
+    unittest.main()
