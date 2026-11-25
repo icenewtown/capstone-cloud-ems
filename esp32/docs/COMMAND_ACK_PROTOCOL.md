@@ -107,3 +107,6 @@ EMS 按 device_id 和 command_id 保存 pending、accepted、rejected、unknown_
 - ArduinoJson 7.4.2： https://arduinojson.org/v7/revisions/ 和 https://arduinojson.org/v7/api/jsonvariant/is/
 - Preferences： https://docs.espressif.com/projects/arduino-esp32/en/latest/api/preferences.html
 - PubSubClient： https://github.com/knolleary/pubsubclient/tree/v2.8
+## 2026-11-25 板端拒绝测试补充
+
+本文原有 `accepted` 与 mock ACK 定义只适用于 `CAPSTONE_BOARD_LINK_DIAGNOSTIC=0` 的模拟模式。本地分支在 `CAPSTONE_BOARD_LINK_DIAGNOSTIC=1` 且显式启用 `CAPSTONE_BOARD_LINK_CONTROL_TEST=1` 时，接收 MQTT command，经 STM32 J4 UEXT 串口只验证**拒绝路径**。板端 ACK 的 MQTT 字段为 `result=rejected`、`source=stm32`、`execution_mode=diagnostic`、`simulated=false`、`controller_applied=false`，附 `stm32_fault_mask` 和 `stm32_power_armed`；ESP32 本地校验拒绝为 `source=esp32`，板端超时为 `result=unknown`、`source=transport`。此模式不发布真实 telemetry，不能视为真实充电。

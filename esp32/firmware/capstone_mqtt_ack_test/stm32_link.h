@@ -133,6 +133,12 @@ class Receiver {
         ++stats_.lines_overflow;
         return false;
       }
+      // Board command feedback shares USART2 with measurement frames.
+      // The dedicated ACK parser handles these lines.
+      if (length_ >= 8 && memcmp(line_, "MPPT1,A,", 8) == 0) {
+        length_ = 0;
+        return false;
+      }
       Frame next;
       const bool valid = parse(line_, length_, next);
       length_ = 0;

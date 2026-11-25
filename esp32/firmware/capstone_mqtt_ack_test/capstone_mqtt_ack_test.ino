@@ -14,6 +14,7 @@
 #include "mqtt_secrets.h"
 #include "broker_ca.h"
 #include "stm32_link.h"
+#include "board_command.h"
 
 // Board-link branch defaults to read-only diagnostics. Set to 0 explicitly
 // only when running the original isolated ESP-05 mock test.
@@ -24,6 +25,17 @@ static_assert(CAPSTONE_BOARD_LINK_DIAGNOSTIC == 0 ||
               CAPSTONE_BOARD_LINK_DIAGNOSTIC == 1,
               "CAPSTONE_BOARD_LINK_DIAGNOSTIC must be 0 or 1");
 constexpr bool BOARD_LINK_DIAGNOSTIC = CAPSTONE_BOARD_LINK_DIAGNOSTIC == 1;
+#ifndef CAPSTONE_BOARD_LINK_CONTROL_TEST
+#define CAPSTONE_BOARD_LINK_CONTROL_TEST 0
+#endif
+static_assert(CAPSTONE_BOARD_LINK_CONTROL_TEST == 0 ||
+              CAPSTONE_BOARD_LINK_CONTROL_TEST == 1,
+              "CAPSTONE_BOARD_LINK_CONTROL_TEST must be 0 or 1");
+static_assert(CAPSTONE_BOARD_LINK_CONTROL_TEST == 0 ||
+              CAPSTONE_BOARD_LINK_DIAGNOSTIC == 1,
+              "Board command test requires diagnostic mode");
+constexpr bool BOARD_LINK_CONTROL_TEST = CAPSTONE_BOARD_LINK_CONTROL_TEST == 1;
+constexpr double BOARD_TEST_MAX_POWER_W = 25.0; // Rejection test only, never actuator rating.
 constexpr bool ENABLE_MOCK_COMMANDS = !BOARD_LINK_DIAGNOSTIC;
 const char *BROKER_HOST = "120.55.184.134";
 const uint16_t BROKER_PORT = 8883;
@@ -63,6 +75,7 @@ uint32_t lastLog = 0;
 uint32_t statusSequence = 0;
 uint32_t commandsReceived = 0;
 stm32link::Receiver stm32Link;
+boardcmd::Receiver boardAckReceiver;
 uint32_t lastStm32Log = 0;
 struct BoardStatusKey {
   bool link_fresh = false;
@@ -77,6 +90,114 @@ char mqttClientId[32];
 bool utcTimestamp(char *output, size_t size);
 // ACK extension is included after transport globals.
 #include "ack_extension.h"
+
+struct BoardPending {
+  bool active = false;
+  cap2::Command command;
+  uint32_t deadline_ms = 0;
+};
+BoardPending boardPending;
+
+bool queueBoardAck(const cap2::Command &command, const char *result,
+                   const char *reason, const char *source,
+                   const boardcmd::Ack *board = nullptr) {
+  if (ackCount >= 8) return false;
+  char timestamp[24];
+  if (!utcTimestamp(timestamp, sizeof(timestamp))) return false;
+  JsonDocument doc;
+  doc["schema_version"] = 1;
+  doc["device_id"] = DEVICE_ID;
+  if (command.id[0]) doc["command_id"] = command.id;
+  else doc["command_id"] = nullptr;
+  doc["timestamp_utc"] = timestamp;
+  doc["boot_id"] = bootId;
+  doc["ack_sequence"] = ackSequence + 1;
+  doc["result"] = result;
+  doc["reason"] = reason;
+  doc["source"] = source;
+  doc["execution_mode"] = "diagnostic";
+  doc["simulated"] = false;
+  doc["controller_applied"] = false;
+  if (board) {
+    doc["stm32_uptime_ms"] = board->uptime_ms;
+    doc["stm32_fault_mask"] = board->fault_mask;
+    doc["stm32_power_armed"] = board->power_armed;
+  }
+  if (doc.overflowed() || measureJson(doc) >= sizeof(acks[0].data)) return false;
+  const uint8_t slot = (ackHead + ackCount) % 8;
+  serializeJson(doc, acks[slot].data, sizeof(acks[slot].data));
+  ++ackCount;
+  ++ackSequence;
+  return true;
+}
+
+void handleBoardAck(const boardcmd::Ack &ack) {
+  if (!boardPending.active || strcmp(ack.id, boardPending.command.id) != 0) {
+    Serial.printf("Ignoring unmatched STM32 ACK id=%s\n", ack.id);
+    return;
+  }
+  if (!queueBoardAck(boardPending.command, "rejected", ack.reason,
+                     "stm32", &ack)) {
+    Serial.println("STM32 ACK queue full; command result is unknown to broker");
+  }
+  Serial.printf("STM32 REJECT id=%s reason=%s fault=0x%08lx\n",
+                ack.id, ack.reason, (unsigned long)ack.fault_mask);
+  boardPending.active = false;
+}
+
+void processBoardCommand() {
+  if (boardPending.active) {
+    if (int32_t(millis() - boardPending.deadline_ms) >= 0) {
+      queueBoardAck(boardPending.command, "unknown", "board_timeout",
+                    "transport");
+      Serial.printf("STM32 ACK timeout id=%s\n", boardPending.command.id);
+      boardPending.active = false;
+    }
+    return;
+  }
+  if (!incomingCount || ackCount >= 8 || !mqtt.connected() ||
+      !clockSynced) return;
+  Incoming &item = incoming[incomingHead];
+  cap2::Command command;
+  cap2::Context context;
+  context.now = currentUtcMs();
+  context.bootBarrier = bootBarrierMs;
+  context.maxPower = BOARD_TEST_MAX_POWER_W;
+  context.bootId = bootId;
+  const char *reason = cap2::validate(item.data, item.length, context, command);
+  if (!reason) reason = commandIds.check(command, millis());
+  if (!reason && !stm32Link.linkFresh(millis())) reason = "board_link_stale";
+  if (reason) {
+    queueBoardAck(command, "rejected", reason, "esp32");
+  } else {
+    char line[160];
+    const int64_t remaining = command.expires - currentUtcMs();
+    const uint32_t ttl = remaining > 5000 ? 5000U :
+                         remaining > 0 ? uint32_t(remaining) : 0U;
+    const uint32_t target_mw = uint32_t(std::lround(command.power * 1000.0));
+    const size_t length = boardcmd::format(line, sizeof(line), command.id,
+        stm32Link.frame().sequence, ttl, command.charge, target_mw);
+    if (!length) {
+      queueBoardAck(command, "rejected", "board_frame_invalid", "esp32");
+    } else {
+      const size_t written = Serial2.write(
+          reinterpret_cast<const uint8_t *>(line), length);
+      if (written != 0) commandIds.record(command, millis());
+      if (written != length) {
+        queueBoardAck(command, "unknown", "uart_write_incomplete",
+                      "transport");
+      } else {
+        boardPending.active = true;
+        boardPending.command = command;
+        boardPending.deadline_ms = millis() + 1500U;
+        Serial.printf("Forwarded command id=%s to STM32 for rejection test\n",
+                      command.id);
+      }
+    }
+  }
+  incomingHead = (incomingHead + 1) % 4;
+  --incomingCount;
+}
 
 void onTimeSync(struct timeval *) {
   ntpNotification.store(true);
@@ -133,8 +254,10 @@ bool publishStatus() {
   char ts[24], out[1280];if(!utcTimestamp(ts,sizeof(ts)))return false;
   JsonDocument d;d["schema_version"]=1;d["device_id"]=DEVICE_ID;d["state"]="online";
   d["timestamp_utc"]=ts;d["sequence"]=++statusSequence;d["boot_id"]=bootId;
-  d["firmware"]=BOARD_LINK_DIAGNOSTIC ? "capstone-board-link-diagnostic-v1" : "capstone-ack-mock-v1";
-  d["command_handling"]=ENABLE_MOCK_COMMANDS ? "validate_ack_mock" : "disabled";
+  d["firmware"]=BOARD_LINK_CONTROL_TEST ? "capstone-board-rejection-test-v1" :
+      BOARD_LINK_DIAGNOSTIC ? "capstone-board-link-diagnostic-v1" : "capstone-ack-mock-v1";
+  d["command_handling"]=BOARD_LINK_CONTROL_TEST ? "stm32_rejection_test" :
+      ENABLE_MOCK_COMMANDS ? "validate_ack_mock" : "disabled";
   d["execution_mode"]=BOARD_LINK_DIAGNOSTIC ? "diagnostic" : "mock";
   d["simulated"]=!BOARD_LINK_DIAGNOSTIC;d["controller_applied"]=false;
   d["hardware_control_ready"]=false;
@@ -229,7 +352,7 @@ bool connectBroker() {
   Serial.println("MQTT connected as esp32-002");
 
   // PubSubClient's return value confirms the request write, not the SUBACK grant.
-  if (ENABLE_MOCK_COMMANDS) {
+  if (ENABLE_MOCK_COMMANDS || BOARD_LINK_CONTROL_TEST) {
     if (!mqtt.subscribe(COMMAND_TOPIC, 1)) {
       Serial.println("COMMAND subscribe request write failed");
       mqtt.disconnect();
@@ -247,13 +370,17 @@ bool connectBroker() {
 
 void setup() {
   Serial.begin(115200);
-  // Board link: MPPT J4-3 UEXT (USART2 TX) -> GPIO16 RX, J4-2 -> GND.
-  // No TX pin is assigned; this candidate cannot drive the board's RX line.
-  Serial2.begin(115200, SERIAL_8N1, 16, -1);
+  // Board link: J4-3 TX -> GPIO16 RX; optional GPIO17 TX -> J4-4 RX;
+  // J4-2 and ESP32 GND are common. TX is enabled only for rejection testing.
+  Serial2.begin(115200, SERIAL_8N1, 16,
+                BOARD_LINK_CONTROL_TEST ? 17 : -1);
+  if (BOARD_LINK_CONTROL_TEST) Serial2.write('\n');
   delay(1000);
-  Serial.println(BOARD_LINK_DIAGNOSTIC
-      ? "BOARD DIAGNOSTIC: raw STM32 status only; no telemetry or commands"
-      : "ESP-05 MOCK TEST: simulated telemetry and ACK; no hardware output");
+  Serial.println(BOARD_LINK_CONTROL_TEST
+      ? "BOARD REJECTION TEST: STM32 commands and feedback; no power output"
+      : BOARD_LINK_DIAGNOSTIC
+          ? "BOARD DIAGNOSTIC: raw STM32 status only; no telemetry or commands"
+          : "ESP-05 MOCK TEST: simulated telemetry and ACK; no hardware output");
   snprintf(bootId,sizeof(bootId),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
   if (ENABLE_MOCK_COMMANDS)
     Serial.printf("BOOT ID %s; MOCK_MAX_POWER_W=%.1f; SIM_PROFILE=%d\n",bootId,MOCK_MAX_POWER_W,SIM_PROFILE);
@@ -279,7 +406,8 @@ void setup() {
   tls.setCACert(BROKER_CA);
   tls.setHandshakeTimeout(10);
   mqtt.setServer(BROKER_HOST, BROKER_PORT);
-  if (ENABLE_MOCK_COMMANDS) mqtt.setCallback(onCommand);
+  if (ENABLE_MOCK_COMMANDS || BOARD_LINK_CONTROL_TEST)
+    mqtt.setCallback(onCommand);
   mqtt.setKeepAlive(30);
   mqtt.setSocketTimeout(5);
   if (!mqtt.setBufferSize(2048)) {
@@ -298,7 +426,12 @@ void setup() {
 void loop() {
   // Bound UART work so a burst or malformed line cannot starve MQTT upkeep.
   for (unsigned i = 0; i < 96 && Serial2.available() > 0; ++i) {
-    if (stm32Link.feed(char(Serial2.read()), millis()) &&
+    const char byte = char(Serial2.read());
+    if (BOARD_LINK_CONTROL_TEST && boardAckReceiver.feed(byte)) {
+      boardcmd::Ack ack;
+      if (boardAckReceiver.take(ack)) handleBoardAck(ack);
+    }
+    if (stm32Link.feed(byte, millis()) &&
         uint32_t(millis() - lastStm32Log) >= 5000) {
       lastStm32Log = millis();
       Serial.printf("STM32 UART frame seq=%lu measurement=%s fault=0x%08lx power_armed=%u; telemetry=%s\n",
@@ -325,6 +458,7 @@ void loop() {
   if (!wifiConnected && wasWifiConnected) {
     Serial.println("WiFi disconnected; closing broker connection");
     mockActive=false;incomingCount=0;incomingHead=0;
+    boardPending.active=false;
     tls.stop();
     clockSynced = false;
     lastWifiRetry = now;
@@ -339,7 +473,13 @@ void loop() {
   if (wifiConnected && ntpNotification.exchange(false)) {
     clockSynced = true;
     Serial.println("NTP sync successful");
-    if(!BOARD_LINK_DIAGNOSTIC && !bootBarrierMs){bootBarrierMs=currentUtcMs();sequenceReady=initSequences();if(!sequenceReady)Serial.println("NVS sequence reservation failed; no telemetry/mock actions");}
+    if(!bootBarrierMs) {
+      bootBarrierMs=currentUtcMs();
+      if (ENABLE_MOCK_COMMANDS) {
+        sequenceReady=initSequences();
+        if(!sequenceReady)Serial.println("NVS sequence reservation failed; no telemetry/mock actions");
+      }
+    }
   }
   if (wifiConnected && !clockSynced && now - lastNtpRequest >= NTP_RETRY_MS) {
     startTimeSync();
@@ -369,6 +509,10 @@ void loop() {
       processCommand();
       flushAck();
       if(mockActive && currentUtcMs()>=mockExpiresMs){mockActive=false;Serial.println("MOCK SETPOINT EXPIRED; no active mock target");}
+    }
+    if (BOARD_LINK_CONTROL_TEST) {
+      processBoardCommand();
+      flushAck();
     }
     const uint32_t statusNow=millis();
     const BoardStatusKey current=currentBoardStatus(statusNow);

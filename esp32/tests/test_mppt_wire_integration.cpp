@@ -1,4 +1,5 @@
 #include "../firmware/capstone_mqtt_ack_test/stm32_link.h"
+#include "../firmware/capstone_mqtt_ack_test/board_command.h"
 extern "C" {
 #include "mppt_esp_link.h"
 }
@@ -75,5 +76,38 @@ int main() {
   assert(receiver.stats().frames_accepted == 2);
 
   assert(MpptEsp_FormatFrame(&snapshot, wire, 8) == 0);
+  char command_wire[160];
+  const size_t command_length = boardcmd::format(command_wire,
+      sizeof(command_wire), "manual-1", snapshot.sequence, 1000, true, 1000);
+  assert(command_length > 0);
+  MpptEspCommand board_command = {};
+  assert(MpptEsp_ParseCommand(command_wire, command_length - 1,
+                              &board_command));
+  assert(std::strcmp(board_command.id, "manual-1") == 0);
+  assert(board_command.frame_sequence == snapshot.sequence);
+  assert(board_command.target_mw == 1000 && board_command.charge);
+  assert(MpptEsp_RejectCommand(&board_command, snapshot.sequence, 100, 10,
+                               0x10001, 0, 0, 0) == MPPT_ESP_REJECT_LOCKED);
+  char ack_wire[160];
+  const size_t ack_length = MpptEsp_FormatAck(&board_command,
+      MPPT_ESP_REJECT_LOCKED, 1300, 0x10001, 0, ack_wire,
+      sizeof(ack_wire));
+  assert(ack_length > 0);
+  boardcmd::Ack ack;
+  assert(boardcmd::parseAck(ack_wire, ack_length - 1, ack));
+  assert(std::strcmp(ack.id, "manual-1") == 0);
+  assert(std::strcmp(ack.reason, "hardware_locked") == 0);
+  assert(ack.fault_mask == 0x10001 && !ack.power_armed);
+  boardcmd::Receiver ack_receiver;
+  for (size_t i = 0; i < ack_length; ++i) {
+    ack_receiver.feed(ack_wire[i]);
+    receiver.feed(ack_wire[i], 2300);
+  }
+  boardcmd::Ack consumed;
+  assert(ack_receiver.take(consumed));
+  assert(std::strcmp(consumed.id, "manual-1") == 0);
+  assert(receiver.stats().frames_bad == 1);
+  ack_wire[ack_length - 4] = '0';
+  assert(!boardcmd::parseAck(ack_wire, ack_length - 1, ack));
   std::cout << "STM32 formatter and ESP32 parser interoperated\n";
 }
