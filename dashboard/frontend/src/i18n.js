@@ -1,6 +1,9 @@
 export const messages = {
   zh: {
     navLive: '实时总览', navSim: 'EMS 仿真', navOperator: '操作员',
+    brandTagline: '微电网实时观测', energyNetwork: '能源网络', liveTelemetry: '实时遥测',
+    emsModel: '三节点 EMS 模型', operatorAccess: '操作员访问', operatorHeading: '操作员控制台',
+    commandAuditHeading: '命令审计', dcBus: '直流母线', node: '节点',
     connected: '页面连接在线', disconnected: '页面连接断开',
     heroLive: '微电网实时总览', heroSim: 'EMS 算法仿真', heroOperator: '设备控制台',
     heroLiveSub: '实物状态、数据质量与能量路径一目了然',
@@ -51,6 +54,9 @@ export const messages = {
   },
   en: {
     navLive: 'Live Overview', navSim: 'EMS Simulation', navOperator: 'Operator',
+    brandTagline: 'LIVE ENERGY OBSERVATORY', energyNetwork: 'ENERGY NETWORK', liveTelemetry: 'LIVE TELEMETRY',
+    emsModel: 'THREE-NODE EMS MODEL', operatorAccess: 'OPERATOR ACCESS', operatorHeading: 'OPERATOR CONSOLE',
+    commandAuditHeading: 'COMMAND AUDIT', dcBus: 'DC BUS', node: 'NODE',
     connected: 'Page connection online', disconnected: 'Page connection offline',
     heroLive: 'Microgrid Live Overview', heroSim: 'EMS Algorithm Simulation', heroOperator: 'Device Console',
     heroLiveSub: 'Physical status, data quality, and energy paths at a glance',
