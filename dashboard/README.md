@@ -69,7 +69,7 @@ production HTTPS must use `true`. Create an operator after the private Compose
 volume exists:
 
 ```sh
-docker compose -f dashboard/compose.private.yaml run --rm dashboard \
+docker compose -p capstone_dashboard_staging -f dashboard/compose.private.yaml run --rm dashboard \
   python create_operator.py operator /app/runtime/operators.json
 ```
 
@@ -132,8 +132,8 @@ non-privileged rootless Docker owner from the repository root:
 ```sh
 cp dashboard/.env.example dashboard/.env
 # edit the ignored .env; keep controls disabled
-docker compose -f dashboard/compose.private.yaml config
-docker compose -f dashboard/compose.private.yaml up -d --build
+docker compose -p capstone_dashboard_staging -f dashboard/compose.private.yaml config
+docker compose -p capstone_dashboard_staging -f dashboard/compose.private.yaml up -d --build
 curl -fsS http://127.0.0.1:18080/health
 ```
 
@@ -142,9 +142,9 @@ only `frontend/dist/` into the private staging checkout, then use the
 Python-only `Dockerfile.prebuilt` to avoid running Vite on the server:
 
 ```sh
-docker compose -f dashboard/compose.private.yaml \
+docker compose -p capstone_dashboard_staging -f dashboard/compose.private.yaml \
   -f dashboard/compose.private.prebuilt.yaml build
-docker compose -f dashboard/compose.private.yaml \
+docker compose -p capstone_dashboard_staging -f dashboard/compose.private.yaml \
   -f dashboard/compose.private.prebuilt.yaml up -d --no-build
 ```
 
