@@ -11,15 +11,38 @@ labels, and known API status/reason codes. Unknown device reason codes remain
 visible verbatim for diagnosis; switching languages never changes MQTT or
 control payloads.
 
-## Evidence and release state (2026-11-25)
+## Evidence and release state (2026-11-27)
 
-The UI and API are implemented and pass local tests/build. They have **not**
-been deployed publicly or verified against live MQTT. Current board evidence
-includes `fault_mask=0x10001` and `POWER_STAGE_ARMED=0`; a protected 3S Buck
-charge/stop test and actual STM32 command execution are outstanding. Keep
+The dashboard is deployed as a private server preview on loopback port 18080.
+Its live MQTT connection is unconfigured. The Experiments tab presents reviewed,
+archived physical measurements independently of live telemetry and simulation.
+The 27 November Solar comparison has five points, four independent MQTT frames
+per point, maximum voltage error 115.25 mV and maximum relative error 0.604%.
+Faults were zero and the power stage was locked in all selected test frames.
+The complete Stage 1 gate, protected 3S Buck charging, and actual STM32 command
+execution remain outstanding. Keep
 `DASHBOARD_CONTROLS_ENABLED=false` and `MQTT_COMMANDS_ENABLED=false` until the
 hardware acceptance gate below is complete. No BMS or verified cell model has
 been provided yet, so do not connect a 3S pack for charging.
+
+### Reviewed experiment archive
+
+Open `/#experiments` for the dated comparison, error charts, test conditions,
+remaining checks, and JSON/CSV downloads. The public read-only endpoint is
+`/api/public/experiments`. Archived results never populate the live topology,
+history database, command readiness, or the EMS simulation.
+
+The packaged data lives in `dashboard/app/data/experiments.json`. Reproduce it
+from the CAPSTONE experiment evidence using the project Conda environment:
+
+```powershell
+python dashboard/tools/export_stage1_results.py <CAPSTONE>/logbook/stage1_20261127/esp32_mqtt_restore
+```
+
+The exporter checks the reviewed comparison and shutdown records and records
+SHA-256 hashes of its evidence inputs. The DMM readings were supplied manually;
+meter model and calibration status are unregistered. This is a high-range
+consistency check, with no claim of completed charging or absolute calibration.
 
 ## Local development
 

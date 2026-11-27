@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from .auth import make_session, operator_valid, read_session
 from .config import Settings
 from .core import DashboardCore
+from .experiments import load_experiments
 from .mqtt_link import BrokerLink
 from .simulation import load_simulation
 from .store import Store
@@ -109,6 +110,10 @@ def create_app(settings: Settings | None = None, *, start_mqtt: bool = True) -> 
     @app.get("/api/public/simulation")
     def simulation():
         return load_simulation(str(settings.simulation_csv))
+
+    @app.get("/api/public/experiments")
+    def experiments():
+        return load_experiments()
 
     @app.get("/api/public/stream")
     async def stream(request: Request):

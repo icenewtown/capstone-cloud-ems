@@ -1,5 +1,8 @@
+import { experimentMessages } from './experimentMessages.js'
+
 export const messages = {
   zh: {
+    ...experimentMessages.zh,
     navLive: '实时总览', navSim: 'EMS 仿真', navOperator: '操作员',
     brandTagline: '微电网实时观测', energyNetwork: '能源网络', liveTelemetry: '实时遥测',
     emsModel: '三节点 EMS 模型', operatorAccess: '操作员访问', operatorHeading: '操作员控制台',
@@ -53,6 +56,7 @@ export const messages = {
     stop_target_must_be_zero: '停止命令的目标功率必须为零'
   },
   en: {
+    ...experimentMessages.en,
     navLive: 'Live Overview', navSim: 'EMS Simulation', navOperator: 'Operator',
     brandTagline: 'LIVE ENERGY OBSERVATORY', energyNetwork: 'ENERGY NETWORK', liveTelemetry: 'LIVE TELEMETRY',
     emsModel: 'THREE-NODE EMS MODEL', operatorAccess: 'OPERATOR ACCESS', operatorHeading: 'OPERATOR CONSOLE',

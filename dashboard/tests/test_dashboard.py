@@ -188,6 +188,24 @@ class DashboardTests(unittest.TestCase):
     def test_malformed_session_fails_closed(self):
         self.assertIsNone(read_session(self.settings.session_secret, "a.%%%"))
 
+    def test_archived_experiments_are_public_and_do_not_become_live_telemetry(self):
+        with TestClient(create_app(self.settings, start_mqtt=False)) as client:
+            response = client.get("/api/public/experiments")
+            self.assertEqual(response.status_code, 200)
+            report = response.json()
+            self.assertEqual(report["source_kind"], "archived_physical_measurements")
+            self.assertEqual(report["report_date"], "2026-11-27")
+            self.assertFalse(report["stage1_complete"])
+            self.assertTrue(report["outputs_off_on_completion"])
+            rows = report["comparison"]["rows"]
+            self.assertEqual(sum(r["unique_frames"] for r in rows), 20)
+            for row in rows:
+                self.assertAlmostEqual(row["error_mv"], 1000 * (row["mqtt_mean_v"] - row["meter_v"]))
+                self.assertLessEqual(abs(row["error_mv"]), 150)
+            snapshot = client.get("/api/public/snapshot").json()
+            self.assertTrue(all(n["quality"] != "verified_live" for n in snapshot["nodes"]))
+            self.assertFalse(client.get("/health").json()["control_enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()
