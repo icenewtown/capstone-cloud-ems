@@ -27,6 +27,19 @@ been provided yet, so do not connect a 3S pack for charging.
 
 ### Reviewed experiment archive
 
+The user separately authorized a public, read-only experiment archive on
+27 November 2026 for access over mobile data. It uses the isolated
+`src/public-main.jsx` entry point, built with
+`npx vite build --config vite.public.config.js` into `frontend/dist-public/`.
+Copy the reviewed `app/data/experiments.json` into that output directory.
+Nginx serves these static files using `deploy/experiments-http.conf`; only
+`GET`/`HEAD` and the static `/api/public/experiments` JSON endpoint are served.
+Other `/api/*` paths return 404. This site does not proxy the private dashboard,
+load live telemetry, expose login, or provide device controls. Host firewall
+and cloud security-group reachability must be checked before giving a mobile
+access URL. The private dashboard release gates below continue to apply to
+publishing live telemetry and device control.
+
 Open `/#experiments` for the dated comparison, error charts, test conditions,
 remaining checks, and JSON/CSV downloads. The public read-only endpoint is
 `/api/public/experiments`. Archived results never populate the live topology,

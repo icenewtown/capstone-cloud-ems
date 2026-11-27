@@ -1,5 +1,6 @@
 export const experimentMessages = {
   zh: {
+    publicReport: '公开只读实验记录', publicReportSub: '2026年11月27日实物测试 · 数据与图表公开查阅',
     navExperiments: '实验记录', heroExperiments: '硬件实验记录', heroExperimentsSub: '按测试日期保留实测结果、验收范围与后续项目',
     experimentBanner: '11月27日实测已归档：查看 Solar 五点电压对照', archivedMeasurements: '已归档实测',
     experimentTitle: 'Stage 1 · Solar 电压采样', experimentIntro: '在功率级锁定状态下，以独立万用表核对 STM32 → ESP32 → MQTT 的电压读数。',
@@ -26,6 +27,7 @@ export const experimentMessages = {
     loadingExperiments: '正在读取实验记录…', noExperiments: '实验记录暂时不可用，请稍后重试。'
   },
   en: {
+    publicReport: 'PUBLIC READ-ONLY EXPERIMENT ARCHIVE', publicReportSub: 'Physical tests from 27 November 2026 · measurements and charts',
     navExperiments: 'Experiments', heroExperiments: 'Hardware Experiment Records', heroExperimentsSub: 'Dated measurements, acceptance scope, and remaining checks',
     experimentBanner: '27 Nov measurements archived: view the five-point Solar comparison', archivedMeasurements: 'Archived measurements',
     experimentTitle: 'Stage 1 · Solar voltage sensing', experimentIntro: 'Independent multimeter checks of voltage read through STM32 → ESP32 → MQTT, with the power stage locked.',
