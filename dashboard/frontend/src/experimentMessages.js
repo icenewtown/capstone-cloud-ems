@@ -1,6 +1,14 @@
 export const experimentMessages = {
   zh: {
-    publicReport: '公开只读实验记录', publicReportSub: '2026年11月27日实物测试 · 数据与图表公开查阅',
+    publicReport: '公开只读观测', publicReportSub: '真实 MQTT 状态与归档实测记录',
+    diagTitle: '实时 MQTT 状态', diagReadOnly: '只读订阅', diagBrokerOnline: 'MQTT 已连接', diagBrokerOffline: 'MQTT 未连接',
+    diagIntro: '自动刷新节点状态。ESP32在线与STM32测量有效分别显示；断电、断线或数据过期时清空实时数值。',
+    diag_online: '设备在线', diag_offline: '设备离线／过期', diag_cached: '历史缓存', diag_simulated: '模拟状态', diag_awaiting_status: '等待状态',
+    diagUnavailable: '状态接口暂不可用', diagWaiting: '等待设备上报', diagLinkFresh: '链路新鲜', diagLinkMissing: '等待新鲜测量',
+    diagSolar: 'Solar 电压', diagInductor: '电感电流 · 待标定', diagLoad: '负载电流 · 待标定', diagTemperature: '温度 · 待验证',
+    diagPowerStage: '功率级', diagArmed: '已使能', diagLocked: '锁定', diagLastMessage: '最近上报：', diagSequence: '消息序号：',
+    diagLimits: '这里显示板端诊断读回，不参与控制。电流增益／方向与温度响应尚待验收；Solar高段一致性结果见下方实验记录。',
+    publicHero: '实时观测与实验记录',
     navExperiments: '实验记录', heroExperiments: '硬件实验记录', heroExperimentsSub: '按测试日期保留实测结果、验收范围与后续项目',
     experimentBanner: '11月27日实测已归档：查看 Solar 五点电压对照', archivedMeasurements: '已归档实测',
     experimentTitle: 'Stage 1 · Solar 电压采样', experimentIntro: '在功率级锁定状态下，以独立万用表核对 STM32 → ESP32 → MQTT 的电压读数。',
@@ -27,7 +35,15 @@ export const experimentMessages = {
     loadingExperiments: '正在读取实验记录…', noExperiments: '实验记录暂时不可用，请稍后重试。'
   },
   en: {
-    publicReport: 'PUBLIC READ-ONLY EXPERIMENT ARCHIVE', publicReportSub: 'Physical tests from 27 November 2026 · measurements and charts',
+    publicReport: 'PUBLIC READ-ONLY OBSERVATORY', publicReportSub: 'Real MQTT status and archived physical measurements',
+    diagTitle: 'Live MQTT status', diagReadOnly: 'Read-only subscription', diagBrokerOnline: 'MQTT connected', diagBrokerOffline: 'MQTT disconnected',
+    diagIntro: 'Node status refreshes automatically. ESP32 connectivity and STM32 measurement freshness are separate; stale or disconnected measurements are cleared.',
+    diag_online: 'Device online', diag_offline: 'Offline / stale', diag_cached: 'Historical cache', diag_simulated: 'Simulated status', diag_awaiting_status: 'Awaiting status',
+    diagUnavailable: 'Status endpoint unavailable', diagWaiting: 'Waiting for device reports', diagLinkFresh: 'Link fresh', diagLinkMissing: 'Awaiting fresh measurements',
+    diagSolar: 'Solar voltage', diagInductor: 'Inductor current · uncalibrated', diagLoad: 'Load current · uncalibrated', diagTemperature: 'Temperature · unverified',
+    diagPowerStage: 'Power stage', diagArmed: 'Armed', diagLocked: 'Locked', diagLastMessage: 'Last report: ', diagSequence: 'Message sequence: ',
+    diagLimits: 'Board diagnostic readback only; these data do not control devices. Current gain/direction and temperature response await acceptance. Solar high-range consistency results are archived below.',
+    publicHero: 'Live Status and Experiment Records',
     navExperiments: 'Experiments', heroExperiments: 'Hardware Experiment Records', heroExperimentsSub: 'Dated measurements, acceptance scope, and remaining checks',
     experimentBanner: '27 Nov measurements archived: view the five-point Solar comparison', archivedMeasurements: 'Archived measurements',
     experimentTitle: 'Stage 1 · Solar voltage sensing', experimentIntro: 'Independent multimeter checks of voltage read through STM32 → ESP32 → MQTT, with the power stage locked.',

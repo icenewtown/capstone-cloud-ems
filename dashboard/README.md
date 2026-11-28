@@ -11,10 +11,11 @@ labels, and known API status/reason codes. Unknown device reason codes remain
 visible verbatim for diagnosis; switching languages never changes MQTT or
 control payloads.
 
-## Evidence and release state (2026-11-27)
+## Evidence and release state (2026-11-28)
 
 The dashboard is deployed as a private server preview on loopback port 18080.
-Its live MQTT connection is unconfigured. The Experiments tab presents reviewed,
+Its MQTT observer uses a dedicated account, the project CA, and verified Broker
+IP identity. The Experiments tab presents reviewed,
 archived physical measurements independently of live telemetry and simulation.
 The 27 November Solar comparison has five points, four independent MQTT frames
 per point, maximum voltage error 115.25 mV and maximum relative error 0.604%.
@@ -27,15 +28,32 @@ been provided yet, so do not connect a 3S pack for charging.
 
 ### Reviewed experiment archive
 
+On 28 November the user also explicitly approved public display of device
+connectivity, diagnostic Solar/battery voltages, currents, temperature, faults,
+power-lock state and update times. `/api/public/diagnostics` is a read-only
+projection of MQTT status, polled every five seconds. Cached, stale, simulated,
+or disconnected data cannot appear as current physical measurements. A fresh
+fault remains visible when measurements are invalid. The projection never
+feeds validated telemetry or command readiness.
+
+`DASHBOARD_MQTT_READ_ONLY=true` blocks client publications. Keep server controls
+disabled. The observer has explicit read grants for status/telemetry/ack on
+esp32-001/002/003, with no real-device command grants. Existing global Broker
+username patterns also grant each account its own username namespace; these
+patterns remain unchanged and the observer is not a physical node identity.
+Credentials remain in server-only ignored configuration. The server-root helper
+`tools/configure_readonly_mqtt.py` backs up authentication/configuration files,
+adds the observer in place, reloads Mosquitto, and installs the public CA file.
+
 The user separately authorized a public, read-only experiment archive on
 27 November 2026 for access over mobile data. It uses the isolated
 `src/public-main.jsx` entry point, built with
 `npx vite build --config vite.public.config.js` into `frontend/dist-public/`.
 Copy the reviewed `app/data/experiments.json` into that output directory.
 Nginx serves these static files using `deploy/experiments-http.conf`; only
-`GET`/`HEAD` and the static `/api/public/experiments` JSON endpoint are served.
-Other `/api/*` paths return 404. This site does not proxy the private dashboard,
-load live telemetry, expose login, or provide device controls. Host firewall
+`GET`/`HEAD`, the static `/api/public/experiments` archive and the explicitly
+approved diagnostic projection are served. Other `/api/*` paths return 404.
+This site has no login or device control component. Host firewall
 and cloud security-group reachability must be checked before giving a mobile
 access URL. The private dashboard release gates below continue to apply to
 publishing live telemetry and device control.

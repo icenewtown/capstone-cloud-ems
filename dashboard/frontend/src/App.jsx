@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import Chart from './Chart.jsx'
 import ExperimentsView from './ExperimentsView.jsx'
+import LiveDiagnostics from './LiveDiagnostics.jsx'
 import { initialLanguage, translate } from './i18n.js'
 
 async function getJson(url, options) {
@@ -75,6 +76,7 @@ function LiveView({ snapshot, connected, t, language }) {
   const liveCount = connected ? nodes.filter(n => n.quality === 'verified_live').length : 0
   const controlNode = nodes.find(n => n.device_id === snapshot?.control_device_id)
   return <>
+    <LiveDiagnostics t={t} language={language} />
     <section className="summary-grid">
       <div className="summary-card"><span>{t('realNodeCount')}</span><strong>{liveCount}<small> / 3</small></strong><em>{t('verifiedOnly')}</em></div>
       <div className="summary-card"><span>{t('controlLink')}</span><strong>{connected && controlNode?.quality === 'verified_live' ? t('observable') : t('pending_validation')}</strong><em>STM32 · ESP32 · MQTT</em></div>

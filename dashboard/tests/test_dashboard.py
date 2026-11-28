@@ -7,12 +7,15 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from app.auth import password_hash, read_session
 from app.config import Settings
 from app.core import DashboardCore
+from app.diagnostics import diagnostic_node
+from app.mqtt_link import BrokerLink
 from app.main import create_app
 from app.store import Store
 
@@ -187,6 +190,46 @@ class DashboardTests(unittest.TestCase):
 
     def test_malformed_session_fails_closed(self):
         self.assertIsNone(read_session(self.settings.session_secret, "a.%%%"))
+
+    def test_diagnostic_status_is_visible_without_promoting_it_to_validated_telemetry(self):
+        self.status(execution_mode="diagnostic", stm32_power_armed=False,
+                    stm32_hv_mv=17781, stm32_lv_mv=11946, stm32_load_ma=-25,
+                    stm32_battery_temp_cC=2320, wifi_password="must-not-be-returned")
+        event = self.store.latest(self.device, "status")
+        node = diagnostic_node(event, 20)
+        self.assertEqual(node["connection"], "online")
+        self.assertEqual(node["measurement"]["solar_v"], 17.781)
+        self.assertEqual(node["measurement"]["load_a"], -0.025)
+        self.assertEqual(node["measurement"]["battery_temp_c"], 23.2)
+        self.assertNotIn("wifi_password", json.dumps(node))
+        self.assertNotEqual(self.core.snapshot()["nodes"][1]["quality"], "verified_live")
+        self.assertEqual(self.core.control_blocker(), "server_control_disabled")
+
+    def test_stale_cached_simulated_or_disconnected_diagnostics_hide_measurements(self):
+        base = {"timestamp_utc": now(), "state": "online", "simulated": False,
+                "_mqtt_retained": False, "stm32_uart_link_fresh": True,
+                "stm32_measurement_fresh": True, "stm32_hv_mv": 17000}
+        for changes in [{"_mqtt_retained": True}, {"simulated": True},
+                        {"timestamp_utc": "2026-01-01T00:00:00Z"},
+                        {"stm32_uart_link_fresh": False}, {"stm32_measurement_fresh": False}]:
+            with self.subTest(changes=changes):
+                result = diagnostic_node({"payload": base | changes, "received_utc": now()}, 20)
+                self.assertIsNone(result["measurement"])
+
+    def test_readonly_mqtt_client_never_publishes(self):
+        broker = BrokerLink(self.settings, self.core)
+        broker._started = True
+        with patch.object(broker.client, "publish") as publish:
+            self.assertEqual(broker.publish(self.device, {"mode": "STOP"}), "not_sent")
+            publish.assert_not_called()
+
+    def test_measurement_fault_does_not_hide_a_fresh_fault_report(self):
+        self.status(execution_mode="diagnostic", stm32_measurement_fresh=False,
+                    stm32_fault_mask=65536, stm32_power_armed=False)
+        node = diagnostic_node(self.store.latest(self.device, "status"), 20)
+        self.assertIsNone(node["measurement"])
+        self.assertEqual(node["fault_mask"], 65536)
+        self.assertIs(node["power_armed"], False)
 
     def test_archived_experiments_are_public_and_do_not_become_live_telemetry(self):
         with TestClient(create_app(self.settings, start_mqtt=False)) as client:

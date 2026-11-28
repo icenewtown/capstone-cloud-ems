@@ -60,6 +60,8 @@ class BrokerLink:
             LOG.exception("Dashboard rejected broker message")
 
     def publish(self, device_id: str, body: dict) -> str:
+        if self.settings.mqtt_read_only:
+            return "not_sent"
         if not self._started or not self.client.is_connected():
             return "not_sent"
         import json

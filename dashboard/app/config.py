@@ -28,6 +28,7 @@ class Settings:
     operators_file: Path
     session_secret: str
     secure_cookie: bool
+    mqtt_read_only: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -58,6 +59,7 @@ class Settings:
             operators_file=Path(os.getenv("DASHBOARD_OPERATORS_FILE", str(root / "runtime" / "operators.json"))),
             session_secret=os.getenv("DASHBOARD_SESSION_SECRET", ""),
             secure_cookie=_flag("DASHBOARD_SECURE_COOKIE", True),
+            mqtt_read_only=_flag("DASHBOARD_MQTT_READ_ONLY", True),
         )
 
     @property
