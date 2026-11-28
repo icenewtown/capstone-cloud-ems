@@ -36,6 +36,7 @@ def export(evidence: Path, destination: Path) -> dict:
                       "solar_summary.json", "mqtt_observer.summary.json", "manual_four_references.json",
                       "mqtt_manual14.jsonl", "mqtt_manual_four.jsonl", *window_names]
     result = {
+        "available": True,
         "schema_version": 1,
         "report_date": "2026-11-27",
         "timezone": "Asia/Kuala_Lumpur",

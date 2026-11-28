@@ -248,6 +248,12 @@ class DashboardTests(unittest.TestCase):
             response = client.get("/api/public/experiments")
             self.assertEqual(response.status_code, 200)
             report = response.json()
+            # Nginx serves this exact file to the public UI, without the backend
+            # wrapper. Both delivery paths must satisfy the same render contract.
+            static_report = json.loads((Path(__file__).resolve().parents[1] /
+                                        "app/data/experiments.json").read_text(encoding="utf-8"))
+            self.assertIs(static_report.get("available"), True)
+            self.assertEqual(static_report, report)
             self.assertEqual(report["source_kind"], "archived_physical_measurements")
             self.assertEqual(report["report_date"], "2026-11-27")
             self.assertFalse(report["stage1_complete"])
