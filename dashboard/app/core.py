@@ -76,7 +76,10 @@ class DashboardCore:
                 payload["schema_version"] != 1):
             return False
         if kind in {"status", "telemetry"} and not parse_utc(payload.get("timestamp_utc")):
-            return False
+            # Offline LWT messages can omit a device timestamp. They can only
+            # invalidate freshness, never establish a live measurement.
+            if not (kind == "status" and payload.get("state") == "offline"):
+                return False
         if kind == "ack" and not isinstance(payload.get("command_id"), str):
             return False
         payload["_mqtt_retained"] = retained

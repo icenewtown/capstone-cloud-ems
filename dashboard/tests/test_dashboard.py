@@ -231,6 +231,18 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(node["fault_mask"], 65536)
         self.assertIs(node["power_armed"], False)
 
+    def test_timestamp_free_offline_lwt_invalidates_previous_live_state(self):
+        self.status()
+        self.telemetry()
+        self.assertEqual(self.core.snapshot()["nodes"][1]["quality"], "verified_live")
+        payload = {"schema_version": 1, "device_id": self.device, "state": "offline"}
+        self.assertTrue(self.core.ingest(f"capstone/v1/{self.device}/status",
+                                        json.dumps(payload).encode(), retained=True))
+        node = diagnostic_node(self.store.latest(self.device, "status"), 20)
+        self.assertEqual(node["connection"], "offline")
+        self.assertIsNone(node["measurement"])
+        self.assertIsNone(self.core.snapshot()["nodes"][1]["measurement"])
+
     def test_archived_experiments_are_public_and_do_not_become_live_telemetry(self):
         with TestClient(create_app(self.settings, start_mqtt=False)) as client:
             response = client.get("/api/public/experiments")

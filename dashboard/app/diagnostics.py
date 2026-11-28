@@ -29,7 +29,7 @@ def diagnostic_node(event: dict | None, max_age: int) -> dict:
                 values[target] = number / scale
     age = age_seconds(p.get("timestamp_utc"))
     return {
-        "connection": "online" if online else "simulated" if current else "cached" if cached else "offline",
+        "connection": "offline" if p.get("state") == "offline" else "online" if online else "simulated" if current else "cached" if cached else "offline",
         "last_message_time_utc": p.get("timestamp_utc"),
         "received_utc": event["received_utc"],
         "age_seconds": round(max(0, age), 1) if math.isfinite(age) else None,
