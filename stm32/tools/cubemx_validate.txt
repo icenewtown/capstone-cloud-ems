@@ -1,0 +1,3 @@
+config load "E:\1.MCU\libersolar_keil\STM32CubeMX\Target 1\STM32CubeMX\STM32CubeMX.ioc"
+csv pinout "E:\1.MCU\libersolar_keil\Listings\cubemx_pinout.csv"
+exit
