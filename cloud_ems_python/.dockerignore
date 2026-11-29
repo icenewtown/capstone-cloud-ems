@@ -1,0 +1,11 @@
+.env
+.env.*
+*.csv
+__pycache__/
+*.pyc
+*.tar
+*.zip
+logs/
+.venv/
+*.bak.*
+*.broken.*
