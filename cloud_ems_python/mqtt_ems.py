@@ -95,6 +95,20 @@ class Telemetry:
     faults: tuple
 
 
+@dataclass
+class PendingCommand:
+    device_id: str
+    command_id: str
+    issued_at_utc: datetime
+    expires_at_utc: datetime
+    published_monotonic: float
+    expected_boot_id: str | None
+    action: str
+    target_power_w: float
+    state: str = "pending"
+    updated_monotonic: float = 0.0
+
+
 class EMSMqttService:
     def __init__(self) -> None:
         self.host = env_required("MQTT_HOST")
@@ -130,6 +144,9 @@ class EMSMqttService:
 
         self.telemetry: dict[str, Telemetry] = {}
         self.lock = threading.Lock()
+        self.command_lock = threading.RLock()
+        self.pending_commands: dict[tuple[str, str], PendingCommand] = {}
+        self.device_boot_ids: dict[str, str] = {}
         self.client = create_client(self.client_id)
         self.client.on_connect = self.on_connect
         self.client.on_subscribe = self.on_subscribe
@@ -160,6 +177,7 @@ class EMSMqttService:
             LOG.info("Broker accepted subscriptions: %s", reason_code_list)
 
     def on_message(self, client, userdata, message) -> None:
+        self._expire_pending_commands()
         if not message.topic.endswith("/telemetry"):
             try:
                 payload = json.loads(message.payload.decode("utf-8"))
@@ -177,18 +195,22 @@ class EMSMqttService:
             if topic_device not in self.device_to_node:
                 LOG.warning("Ignoring message for unmapped device %s", topic_device)
                 return
-            if "device_id" in payload and payload["device_id"] != topic_device:
+            if payload.get("device_id") not in (None, topic_device):
                 LOG.warning("Ignoring device payload/topic mismatch on %s", message.topic)
                 return
             if message.topic.endswith("/ack"):
-                LOG.info(
-                    "Device ack: device=%s command_id=%s result=%s",
-                    payload.get("device_id", "?"),
-                    payload.get("command_id", "?"),
-                    payload.get("result", "?"),
-                )
+                self._handle_ack(topic_device, payload)
             else:
-                LOG.info("Device status received: topic=%s payload_bytes=%d", message.topic, len(message.payload))
+                boot_id = payload.get("boot_id")
+                if isinstance(boot_id, str) and boot_id:
+                    with self.command_lock:
+                        self.device_boot_ids[topic_device] = boot_id
+                LOG.info(
+                    "Device status received: topic=%s boot_id=%s payload_bytes=%d",
+                    message.topic,
+                    boot_id if isinstance(boot_id, str) else "unknown",
+                    len(message.payload),
+                )
             return
         try:
             payload = json.loads(message.payload.decode("utf-8"))
@@ -245,6 +267,177 @@ class EMSMqttService:
         except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             LOG.warning("Ignoring invalid telemetry on %s: %s", message.topic, exc)
 
+    def _handle_ack(self, topic_device: str, payload: dict) -> None:
+        device_id = payload.get("device_id")
+        command_id = payload.get("command_id")
+        result = payload.get("result")
+        boot_id = payload.get("boot_id")
+        if device_id != topic_device:
+            LOG.warning(
+                "COMMAND_ACK_UNMATCHED %s",
+                json.dumps({"reason": "missing_or_mismatched_device_id", "topic_device": topic_device}),
+            )
+            return
+        if not isinstance(command_id, str) or not command_id:
+            LOG.warning(
+                "COMMAND_ACK_UNMATCHED %s",
+                json.dumps({"device_id": device_id, "command_id": command_id, "reason": "missing_command_id", "result": result}),
+            )
+            return
+        if result not in {"accepted", "rejected", "duplicate"}:
+            LOG.warning(
+                "COMMAND_ACK_UNMATCHED %s",
+                json.dumps({"device_id": device_id, "command_id": command_id, "reason": "invalid_result", "result": result}),
+            )
+            return
+        if not isinstance(boot_id, str) or not boot_id:
+            LOG.warning(
+                "COMMAND_ACK_UNMATCHED %s",
+                json.dumps({"device_id": device_id, "command_id": command_id, "reason": "missing_boot_id", "result": result}),
+            )
+            return
+
+        key = (device_id, command_id)
+        now_mono = time.monotonic()
+        with self.command_lock:
+            pending = self.pending_commands.get(key)
+            if pending is None:
+                LOG.info(
+                    "COMMAND_ACK_UNMATCHED %s",
+                    json.dumps({
+                        "device_id": device_id,
+                        "command_id": command_id,
+                        "boot_id": boot_id,
+                        "result": result,
+                        "reason": "no_pending_command",
+                    }, separators=(",", ":"), sort_keys=True),
+                )
+                return
+
+            was_timed_out = pending.state == "unknown_timeout"
+            if pending.expected_boot_id and boot_id != pending.expected_boot_id:
+                pending.state = "unknown_boot_mismatch"
+                pending.updated_monotonic = now_mono
+                LOG.warning(
+                    "COMMAND_ACK %s",
+                    json.dumps({
+                        "device_id": device_id,
+                        "command_id": command_id,
+                        "state": pending.state,
+                        "expected_boot_id": pending.expected_boot_id,
+                        "ack_boot_id": boot_id,
+                        "result": result,
+                    }, separators=(",", ":"), sort_keys=True),
+                )
+                return
+            if result == "duplicate" and payload.get("original_result") != "accepted":
+                pending.state = "unknown_invalid_duplicate_ack"
+                pending.updated_monotonic = now_mono
+                LOG.error(
+                    "COMMAND_ACK %s",
+                    json.dumps({
+                        "device_id": device_id,
+                        "command_id": command_id,
+                        "state": pending.state,
+                        "boot_id": boot_id,
+                        "result": result,
+                        "original_result": payload.get("original_result"),
+                    }, separators=(",", ":"), sort_keys=True),
+                )
+                return
+
+            pending.state = result
+            pending.updated_monotonic = now_mono
+            LOG.info(
+                "COMMAND_ACK %s",
+                json.dumps({
+                    "device_id": device_id,
+                    "command_id": command_id,
+                    "state": pending.state,
+                    "boot_id": boot_id,
+                    "ack_sequence": payload.get("ack_sequence"),
+                    "result": result,
+                    "reason": payload.get("reason"),
+                    "original_result": payload.get("original_result"),
+                    "execution_mode": payload.get("execution_mode"),
+                    "simulated": payload.get("simulated"),
+                    "controller_applied": payload.get("controller_applied"),
+                    "late_after_timeout": was_timed_out,
+                }, separators=(",", ":"), sort_keys=True),
+            )
+
+    def _expire_pending_commands(self) -> None:
+        now_utc = datetime.now(timezone.utc)
+        now_mono = time.monotonic()
+        with self.command_lock:
+            expired = []
+            for key, pending in self.pending_commands.items():
+                if pending.state == "pending" and now_utc >= pending.expires_at_utc:
+                    pending.state = "unknown_timeout"
+                    pending.updated_monotonic = now_mono
+                    expired.append(pending)
+            for pending in expired:
+                LOG.warning(
+                    "COMMAND_ACK %s",
+                    json.dumps({
+                        "device_id": pending.device_id,
+                        "command_id": pending.command_id,
+                        "state": pending.state,
+                        "reason": "ack_timeout_or_unknown",
+                        "action": pending.action,
+                        "target_power_w": pending.target_power_w,
+                    }, separators=(",", ":"), sort_keys=True),
+                )
+            for key, pending in list(self.pending_commands.items()):
+                if (
+                    pending.state != "pending"
+                    and pending.updated_monotonic
+                    and now_mono - pending.updated_monotonic > 300
+                ):
+                    del self.pending_commands[key]
+
+    def _register_pending_command(self, command: dict) -> bool:
+        device_id = command["device_id"]
+        command_id = command["command_id"]
+        key = (device_id, command_id)
+        issued = parse_utc(command["issued_at_utc"])
+        expires = parse_utc(command["expires_at_utc"])
+        now_mono = time.monotonic()
+        with self.command_lock:
+            self._expire_pending_commands()
+            if key in self.pending_commands:
+                LOG.error("Refusing to publish duplicate pending command %s for %s", command_id, device_id)
+                return False
+            if sum(item.state == "pending" for item in self.pending_commands.values()) >= 256:
+                LOG.error("Pending command table is full; suppressing command %s for %s", command_id, device_id)
+                return False
+            expected_boot_id = command.get("target_boot_id") or self.device_boot_ids.get(device_id)
+            self.pending_commands[key] = PendingCommand(
+                device_id=device_id,
+                command_id=command_id,
+                issued_at_utc=issued,
+                expires_at_utc=expires,
+                published_monotonic=now_mono,
+                expected_boot_id=expected_boot_id,
+                action=command["action"],
+                target_power_w=float(command["target_power_w"]),
+                updated_monotonic=now_mono,
+            )
+        LOG.info(
+            "COMMAND_PENDING %s",
+            json.dumps({
+                "device_id": device_id,
+                "command_id": command_id,
+                "issued_at_utc": command["issued_at_utc"],
+                "expires_at_utc": command["expires_at_utc"],
+                "expected_boot_id": expected_boot_id,
+                "action": command["action"],
+                "target_power_w": command["target_power_w"],
+                "source_sequences": command.get("source_sequences", {}),
+            }, separators=(",", ":"), sort_keys=True),
+        )
+        return True
+
     def make_nodes(self, snapshot: dict[str, Telemetry]) -> list[Node]:
         nodes = []
         for node_id in range(1, config.NUM_NODES + 1):
@@ -288,7 +481,8 @@ class EMSMqttService:
             energy_by_node[trade["BuyerID"]] = energy_by_node.get(trade["BuyerID"], 0.0) + energy
         now = datetime.now(timezone.utc)
         snapshot_token = ",".join(
-            f"{device}:{snapshot[device].sequence}" for device in sorted(snapshot)
+            f"{device}:{snapshot[device].sequence}:{self.device_boot_ids.get(device, '')}"
+            for device in sorted(snapshot)
         )
         commands = []
         gate_reasons = []
@@ -308,7 +502,7 @@ class EMSMqttService:
                     commands = []
                     break
                 role = nodes_by_id[node_id].Role
-                commands.append({
+                command = {
                     "schema_version": 1,
                     "device_id": self.node_to_device[node_id],
                     "command_id": str(uuid.uuid5(
@@ -322,7 +516,12 @@ class EMSMqttService:
                     "target_power_w": round(power_w, 6),
                     "trading_price_token_per_Wh": price,
                     "source_sequences": {device: item.sequence for device, item in snapshot.items()},
-                })
+                }
+                with self.command_lock:
+                    target_boot_id = self.device_boot_ids.get(command["device_id"])
+                if target_boot_id:
+                    command["target_boot_id"] = target_boot_id
+                commands.append(command)
 
         audit = {
             "event": "decision",
@@ -373,6 +572,7 @@ class EMSMqttService:
             self._last_suppression = key
 
     def process_snapshot(self) -> None:
+        self._expire_pending_commands()
         with self.lock:
             snapshot = dict(self.telemetry)
         missing = set(self.device_to_node) - set(snapshot)
@@ -388,9 +588,14 @@ class EMSMqttService:
             self._suppress_once("stale:" + ",".join(sorted(stale)), "Telemetry expired for devices: %s; no decision emitted", sorted(stale))
             return
         self._last_suppression = None
-        signature = tuple(
-            (device, snapshot[device].sequence)
-            for device in sorted(snapshot)
+        with self.command_lock:
+            boot_signature = tuple(
+                (device, self.device_boot_ids.get(device))
+                for device in sorted(snapshot)
+            )
+        signature = (
+            tuple((device, snapshot[device].sequence) for device in sorted(snapshot)),
+            boot_signature,
         )
         if signature == getattr(self, "last_decision_signature", None):
             return
@@ -402,6 +607,14 @@ class EMSMqttService:
             if not self.commands_enabled:
                 LOG.info("DRY RUN command: %s", json.dumps(command, separators=(",", ":")))
                 continue
+            if not command.get("target_boot_id"):
+                LOG.warning(
+                    "COMMAND_SUPPRESSED_MISSING_BOOT_ID device=%s command_id=%s",
+                    command["device_id"], command["command_id"],
+                )
+                return
+            if not self._register_pending_command(command):
+                return
             topic = f"capstone/v1/{command['device_id']}/command"
             info = self.client.publish(
                 topic,
@@ -410,6 +623,11 @@ class EMSMqttService:
                 retain=False,
             )
             if info.rc != mqtt.MQTT_ERR_SUCCESS:
+                with self.command_lock:
+                    pending = self.pending_commands.get((command["device_id"], command["command_id"]))
+                    if pending is not None:
+                        pending.state = "publish_failed"
+                        pending.updated_monotonic = time.monotonic()
                 LOG.error("Command publish failed for %s (rc=%s)", command["device_id"], info.rc)
                 return
             try:
@@ -420,7 +638,7 @@ class EMSMqttService:
             if not info.is_published():
                 LOG.error("Command PUBACK timed out for %s", topic)
                 return
-            LOG.info("Broker acknowledged command %s on %s", command["command_id"], topic)
+            LOG.info("MQTT QoS1 PUBACK for command %s on %s (ACL delivery not proven by MQTT 3.1.1)", command["command_id"], topic)
         self.last_decision_signature = signature
 
     def run(self) -> None:
