@@ -23,11 +23,10 @@ The cloud publishes supervisory setpoints. STM32 remains responsible for real-ti
 3. **ESP32 link:** logs for normal operation, reconnect, duplicate/expired command, malformed telemetry, and broker outage.
 4. **System loop:** bench evidence of measurement → cloud decision → local acceptance/rejection → execution → feedback, including local protection override.
 
-The provisional interface is in [docs/mqtt-contract.md](docs/mqtt-contract.md). Final units, sign conventions, ranges, and command authority must be agreed with the firmware team before energising hardware.
+The provisional interface is in [docs/mqtt-contract.md](docs/mqtt-contract.md). See [MQTT authentication and request flow](docs/mqtt-authentication-flow.md) for the client identities, TLS/password login, topic ACLs, and credential locations. Final units, sign conventions, ranges, and command authority must be agreed with the firmware team before energising hardware.
 
 ## Deployment
 
 The infrastructure owner prepares a user-scoped Docker environment and credentials on the ECS. The EMS developer supplies the application image and Compose service. The broker example lives in `deploy/`; no passwords, private keys, or production `.env` files belong in Git.
 
 Deployment is gated on the owner confirming the ECS OS, hostname, TLS certificate path, and rootless Docker context. See [deploy/README.md](deploy/README.md).
-
