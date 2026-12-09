@@ -1,0 +1,226 @@
+{
+  "available": true,
+  "schema_version": 1,
+  "report_date": "2026-11-27",
+  "timezone": "Asia/Kuala_Lumpur",
+  "device_id": "esp32-002",
+  "source_kind": "archived_physical_measurements",
+  "started_utc": "2026-11-27T04:20:35.3614540Z",
+  "ended_utc": "2026-11-27T04:33:57.3444853Z",
+  "stage1_complete": false,
+  "power_stage_locked": true,
+  "outputs_off_on_completion": true,
+  "fault_mask_during_measurements": 0,
+  "setup": {
+    "control_supply_v": 12,
+    "control_current_limit_ma": 100,
+    "solar_current_limit_ma": 50,
+    "blocking_diode": "1N5819",
+    "meter_positive": "J1-1 SOLAR+",
+    "meter_negative": "J3-2 GND",
+    "meter_model_registered": false
+  },
+  "comparison": {
+    "reference": "User DMM, J1-1 SOLAR+ to J3-2 GND; meter model/calibration not yet registered",
+    "scope": "High range consistency verification; low range and full Stage 1 remain pending",
+    "rows": [
+      {
+        "setpoint_v": 14.0,
+        "meter_v": 13.26,
+        "mqtt_mean_v": 13.3275,
+        "error_mv": 67.50000000000078,
+        "error_percent": 0.5090497737556543,
+        "unique_frames": 4,
+        "pass": true
+      },
+      {
+        "setpoint_v": 15.5,
+        "meter_v": 14.74,
+        "mqtt_mean_v": 14.81325,
+        "error_mv": 73.24999999999982,
+        "error_percent": 0.4969470827679734,
+        "unique_frames": 4,
+        "pass": true
+      },
+      {
+        "setpoint_v": 17.0,
+        "meter_v": 16.22,
+        "mqtt_mean_v": 16.30475,
+        "error_mv": 84.74999999999966,
+        "error_percent": 0.5225030826140564,
+        "unique_frames": 4,
+        "pass": true
+      },
+      {
+        "setpoint_v": 18.5,
+        "meter_v": 17.68,
+        "mqtt_mean_v": 17.786749999999998,
+        "error_mv": 106.74999999999812,
+        "error_percent": 0.6037895927601733,
+        "unique_frames": 4,
+        "pass": true
+      },
+      {
+        "setpoint_v": 20.0,
+        "meter_v": 19.17,
+        "mqtt_mean_v": 19.28525,
+        "error_mv": 115.24999999999963,
+        "error_percent": 0.6011997913406342,
+        "unique_frames": 4,
+        "pass": true
+      }
+    ],
+    "all_observed_points_pass": true,
+    "five_points_complete": true,
+    "max_absolute_error_mv": 115.24999999999963,
+    "max_absolute_error_percent": 0.6037895927601733
+  },
+  "functional_sweep": {
+    "result": "completed_high_range_functional_sweep",
+    "final_outputs": "0,0,0",
+    "reference_limit": "Functional tracking only; no independent measurement after the series diode",
+    "rows": [
+      {
+        "source_setpoint_v": 14.0,
+        "source_readback_mean_v": 13.991094514285715,
+        "source_readback_mean_ma": 0.23177142857142857,
+        "unique_mqtt_measurements": 3,
+        "board_solar_mean_v": 13.323333333333334,
+        "board_battery_mean_v": 11.956,
+        "frame_sequences": [
+          17,
+          32,
+          47
+        ]
+      },
+      {
+        "source_setpoint_v": 15.5,
+        "source_readback_mean_v": 15.49009,
+        "source_readback_mean_ma": 0.26285714285714284,
+        "unique_mqtt_measurements": 3,
+        "board_solar_mean_v": 14.803666666666667,
+        "board_battery_mean_v": 11.950666666666667,
+        "frame_sequences": [
+          62,
+          77,
+          92
+        ]
+      },
+      {
+        "source_setpoint_v": 17.0,
+        "source_readback_mean_v": 16.989016,
+        "source_readback_mean_ma": 0.29822857142857145,
+        "unique_mqtt_measurements": 4,
+        "board_solar_mean_v": 16.31075,
+        "board_battery_mean_v": 11.9495,
+        "frame_sequences": [
+          107,
+          122,
+          137,
+          152
+        ]
+      },
+      {
+        "source_setpoint_v": 18.5,
+        "source_readback_mean_v": 18.4867232,
+        "source_readback_mean_ma": 0.32794285714285715,
+        "unique_mqtt_measurements": 3,
+        "board_solar_mean_v": 17.791,
+        "board_battery_mean_v": 11.960333333333335,
+        "frame_sequences": [
+          167,
+          182,
+          197
+        ]
+      },
+      {
+        "source_setpoint_v": 20.0,
+        "source_readback_mean_v": 19.985911571428574,
+        "source_readback_mean_ma": 0.3561142857142857,
+        "unique_mqtt_measurements": 3,
+        "board_solar_mean_v": 19.267,
+        "board_battery_mean_v": 11.950333333333335,
+        "frame_sequences": [
+          212,
+          227,
+          242
+        ]
+      }
+    ],
+    "nonretained_fresh_measurements": 18,
+    "all_fresh_faults_zero": true,
+    "all_fresh_power_locked": true,
+    "all_real_diagnostic": true,
+    "bad_frames_first": 67,
+    "bad_frames_last": 67
+  },
+  "link_verification": {
+    "duration_seconds": 90,
+    "nonretained_fresh_measurements": 7,
+    "path": "STM32 USART2 → ESP32 GPIO16 → TLS MQTT"
+  },
+  "pending_checks": [
+    "solarLowRange",
+    "batteryReference",
+    "auxiliaryRails",
+    "currentGainDirection",
+    "temperatureResponse",
+    "lockedPwmScope"
+  ],
+  "limitations": [
+    "meterCalibrationUnknown",
+    "singleMeterReading",
+    "diodeDropUnseparated",
+    "noChargingEvidence"
+  ],
+  "evidence": [
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_manual_fivepoint_comparison.json",
+      "sha256": "8a2245b3c5646bd4a9ceabc4f6fef8962114cb890dd87413988b1e4454cd9226"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_manual_runtime_audit.json",
+      "sha256": "6979dd3f83a9ae6b6c752c309faf856137cb71df12de72cca3f12223f4377c3f"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_summary.json",
+      "sha256": "ff721febba521cd329aca2f2be0244aba9316ed67f4040edeebec6626466ea6c"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/mqtt_observer.summary.json",
+      "sha256": "c0ceccc115bab5b0333f7f6cd43d125fea8aa2e8429f96464e26d2bf235a668b"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/manual_four_references.json",
+      "sha256": "71fac13c7a3052d1d9ccbc02208eac5ad30ae794dee11348fb29bbded7724452"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/mqtt_manual14.jsonl",
+      "sha256": "4ec3b133d8a025b142f5f05140de1c220a24e53db2ccf1adf2aef62b19e8d956"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/mqtt_manual_four.jsonl",
+      "sha256": "de81f05051249ab327054af67f8e09fdebe1857176bedc9096e00f8eb56e605d"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_manual14.json",
+      "sha256": "a2bcd51aefbb939661ba92f144400fff617f6f52bd2362231d4702c4002c6bc5"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_manual155.json",
+      "sha256": "37aa103d1d024edb9869dff582321feeb282b46ec1840b83463d12679dcc8831"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_manual17.json",
+      "sha256": "74916e04f58baf7bf7a7cda3ada9d1c0c075359977f8a219962f69259e661953"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_manual185.json",
+      "sha256": "47c20cf06b6ab1cb2582e105499c68c45a354895bcf24915657e715bc88e1784"
+    },
+    {
+      "path": "logbook/stage1_20261127/esp32_mqtt_restore/solar_manual20.json",
+      "sha256": "ee373a4a26057767ee9e2f7a03bb5e3e830b586a3cc88b68a41d747f31579570"
+    }
+  ]
+}

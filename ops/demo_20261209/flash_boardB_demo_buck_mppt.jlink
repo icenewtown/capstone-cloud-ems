@@ -1,0 +1,13 @@
+exec DisableAutoUpdateFW
+device STM32L072CZ
+si SWD
+speed 200
+connect
+r
+h
+w4 0x40015808 0x00001000
+loadfile "E:\1.MCU\libersolar_keil\Objects\demo_buck_mppt\mppt_demo_buck_mppt_no_u6_uext.hex"
+verifyfile "E:\1.MCU\libersolar_keil\Objects\demo_buck_mppt\mppt_demo_buck_mppt_no_u6_uext.hex"
+r
+g
+q

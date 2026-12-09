@@ -1,0 +1,30 @@
+[15:12:03] === MANUAL-KNOB CONSTANT-VOLTAGE + SCOPE DUTY DEMO (6000 mW, 120s) ===
+[15:12:03] E36312A (169.254.72.52) armed (OUTP=0,1,1) & TCP closed -> Front-panel CH3 knob is UNLOCKED!
+[15:12:06] Board B READY on Cloud: Vbat=9.041V Vsol=19.838V fault=0
+[15:12:10] BUCK ARMED! Vbat=11.03V Vsol=18.667V Duty=59.1% Pgen=5.83W -> SPIN CH3 KNOB NOW (17.0V <-> 21.5V)!
+[15:12:15] LIVE (116s left): arm=True Vsol=18.655V Vbat=11.126V Duty=59.6% Pgen=5.93W fault=0 EMS=matching_live
+[15:12:20] LIVE (110s left): arm=True Vsol=18.155V Vbat=11.06V Duty=60.9% Pgen=5.86W fault=0 EMS=matching_live
+[15:12:25] LIVE (106s left): arm=True Vsol=17.906V Vbat=11.118V Duty=62.1% Pgen=5.92W fault=0 EMS=matching_live
+[15:12:30] LIVE (101s left): arm=True Vsol=17.76V Vbat=11.133V Duty=62.7% Pgen=5.94W fault=0 EMS=matching_live
+[15:12:35] LIVE (96s left): arm=True Vsol=17.745V Vbat=11.133V Duty=62.7% Pgen=5.94W fault=0 EMS=matching_live
+[15:12:41] LIVE (91s left): arm=True Vsol=17.76V Vbat=11.133V Duty=62.7% Pgen=5.94W fault=0 EMS=matching_live
+[15:12:46] LIVE (85s left): arm=True Vsol=17.76V Vbat=11.133V Duty=62.7% Pgen=5.94W fault=0 EMS=matching_live
+[15:12:51] LIVE (80s left): arm=True Vsol=17.848V Vbat=11.191V Duty=62.7% Pgen=6W fault=0 EMS=matching_live
+[15:12:57] LIVE (75s left): arm=True Vsol=17.95V Vbat=11.264V Duty=62.8% Pgen=6.08W fault=0 EMS=matching_live
+[15:13:02] LIVE (69s left): arm=True Vsol=17.976V Vbat=11.272V Duty=62.7% Pgen=6.09W fault=0 EMS=matching_live
+[15:13:06] LIVE (64s left): arm=True Vsol=17.98V Vbat=11.264V Duty=62.6% Pgen=6.08W fault=0 EMS=matching_live
+[15:13:11] LIVE (59s left): arm=True Vsol=18.023V Vbat=11.25V Duty=62.4% Pgen=6.06W fault=0 EMS=matching_live
+[15:13:16] LIVE (55s left): arm=True Vsol=17.936V Vbat=11.191V Duty=62.4% Pgen=6W fault=0 EMS=matching_live
+[15:13:23] LIVE (50s left): arm=True Vsol=17.679V Vbat=11.104V Duty=62.8% Pgen=5.91W fault=0 EMS=matching_live
+[15:13:28] LIVE (43s left): arm=True Vsol=17.635V Vbat=11.119V Duty=63.1% Pgen=5.92W fault=0 EMS=matching_live
+[15:13:34] LIVE (38s left): arm=True Vsol=17.613V Vbat=11.09V Duty=63% Pgen=5.89W fault=0 EMS=matching_live
+[15:13:40] LIVE (32s left): arm=True Vsol=17.709V Vbat=11.163V Duty=63% Pgen=5.97W fault=0 EMS=matching_live
+[15:13:45] LIVE (25s left): arm=True Vsol=17.972V Vbat=11.28V Duty=62.8% Pgen=6.1W fault=0 EMS=matching_live
+[15:13:51] LIVE (20s left): arm=True Vsol=17.989V Vbat=11.272V Duty=62.7% Pgen=6.09W fault=0 EMS=matching_live
+[15:13:56] LIVE (15s left): arm=True Vsol=17.963V Vbat=11.251V Duty=62.6% Pgen=6.07W fault=0 EMS=matching_live
+[15:14:00] LIVE (10s left): arm=True Vsol=17.972V Vbat=11.265V Duty=62.7% Pgen=6.08W fault=0 EMS=matching_live
+[15:14:05] LIVE ( 5s left): arm=True Vsol=15.069V Vbat=9.038V Duty=60% Pgen=3.91W fault=0 EMS=matching_live
+[15:14:10] LIVE ( 1s left): arm=True Vsol=15.142V Vbat=9.053V Duty=59.8% Pgen=3.93W fault=0 EMS=matching_live
+[15:14:10] Duration complete -> Sending STOP...
+[15:14:12] === MANUAL-KNOB DEMO COMPLETE (PASS) ===
+[15:14:13] FINAL_OUTP: 0,0,0

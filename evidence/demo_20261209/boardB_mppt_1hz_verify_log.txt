@@ -1,0 +1,16 @@
+[14:13:46] COM5: STM32 RX seq=2 Vbat=9041mV Vsol=18901mV P=0.00W armed=0 fault=0x0 bad=0
+HW TELEMETRY seq=1796796746925 Vbat=9.041V Vsol=18.901V Pgen=0.00W SOC=55.0% armed=0 write=OK
+HW TELEMETRY seq=1796796746926 Vbat=9.029V Vsol=18.892V Pgen=0.00W SOC=55.0% armed=0 write=FAIL
+LINK wifi=OK time=OK mqtt=WAIT stm32=WAIT_J4
+STM32 RX seq=5 Vbat=9041mV Vsol=18916mV P=0.00W armed=0 fault=0x0 bad=0
+Connecting TLS to 120.55.184.134:8883...
+TLS connected
+[14:13:48] [IDLE_0.30A] CH3=(19.99V,0.000A Pin=0.01W) | CLOUD: arm=False Vbat=9.041V Vsol=18.916V Duty=0% Pgen=0W EMS=normal_no_trade
+[14:13:56] [STEP1_0.30A_T3s] CH3=(19.99V,0.296A Pin=5.91W) | CLOUD: arm=True Vbat=10.314V Vsol=18.74V Duty=55% Pgen=5.1W EMS=matching_live
+[14:14:05] [STEP1_0.30A_T10s] CH3=(19.79V,0.296A Pin=5.87W) | CLOUD: arm=True Vbat=10.314V Vsol=18.404V Duty=56% Pgen=5.1W EMS=matching_live
+[14:14:16] [STEP2_0.33A] CH3=(19.95V,0.330A Pin=6.58W) | CLOUD: arm=True Vbat=10.884V Vsol=18.638V Duty=58.4% Pgen=5.68W EMS=matching_live
+[14:14:27] [STEP3_0.38A] CH3=(19.99V,0.380A Pin=7.59W) | CLOUD: arm=True Vbat=11.586V Vsol=18.667V Duty=62.1% Pgen=6.43W EMS=matching_live
+[14:14:40] [STEP4_0.30A] CH3=(19.99V,0.296A Pin=5.92W) | CLOUD: arm=True Vbat=10.301V Vsol=18.41V Duty=56% Pgen=5.08W EMS=matching_live
+[14:14:46] [POST_STOP] CH3=(19.99V,0.000A Pin=0.01W) | CLOUD: arm=False Vbat=9.038V Vsol=18.997V Duty=0% Pgen=0W EMS=normal_no_trade
+[14:14:46] SYNC_1HZ_MPPT_VERIFY_PASS
+[14:14:46] FINAL_OUTP: 0,0,0

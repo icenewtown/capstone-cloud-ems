@@ -1,0 +1,25 @@
+[15:18:50] === 3-MIN PURE MPPT DEMO START === PSU: Keysight Technologies,E36312A,MY59001908,2.1.0-1.0.4-1.12
+[15:18:51] --- [0:00 - 0:08] Safe Standby (0 W) ---
+[15:19:02] [STANDBY  8s/8s] CH3=(19.99V,0.000A Pin=0.01W) | CLOUD: arm=False Vbat=9.041V Vsol=18.885V Duty=0% Pgen=0W EMS=normal_no_trade
+[15:19:02] --- [0:08 - 0:38] Step 1: Low Irradiance 0.30 A (6.0 W MPP) ---
+[15:19:22] [MPPT_0.30A_1 15s/30s] CH3=(19.99V,0.300A Pin=5.99W) | CLOUD: arm=True Vbat=10.265V Vsol=18.369V Duty=55.9% Pgen=5.05W EMS=matching_live
+[15:19:39] [MPPT_0.30A_1 30s/30s] CH3=(19.89V,0.300A Pin=5.96W) | CLOUD: arm=True Vbat=10.388V Vsol=18.761V Duty=55.4% Pgen=5.17W EMS=matching_live
+[15:19:39] --- [0:38 - 1:08] Step 2: Mid Irradiance 0.33 A (6.6 W MPP) ---
+[15:19:57] [MPPT_0.33A_1 15s/30s] CH3=(19.85V,0.330A Pin=6.55W) | CLOUD: arm=True Vbat=10.878V Vsol=18.632V Duty=58.4% Pgen=5.67W EMS=matching_live
+[15:20:16] [MPPT_0.33A_1 30s/30s] CH3=(19.99V,0.322A Pin=6.43W) | CLOUD: arm=True Vbat=10.864V Vsol=18.588V Duty=58.4% Pgen=5.66W EMS=matching_live
+[15:20:16] --- [1:08 - 1:38] Step 3: High Irradiance 0.38 A (7.6 W MPP) ---
+[15:20:35] [MPPT_0.38A_1 15s/30s] CH3=(19.86V,0.380A Pin=7.54W) | CLOUD: arm=True Vbat=11.659V Vsol=18.658V Duty=62.5% Pgen=6.51W EMS=matching_live
+[15:20:53] [MPPT_0.38A_1 30s/30s] CH3=(19.91V,0.380A Pin=7.56W) | CLOUD: arm=True Vbat=11.689V Vsol=18.541V Duty=63% Pgen=6.55W EMS=matching_live
+[15:20:53] --- [1:38 - 2:08] Step 4: Cloud Shadow -> Low 0.30 A (6.0 W MPP) ---
+[15:21:11] [MPPT_0.30A_2 15s/30s] CH3=(19.99V,0.297A Pin=5.93W) | CLOUD: arm=True Vbat=10.367V Vsol=18.72V Duty=55.4% Pgen=5.15W EMS=matching_live
+[15:21:30] [MPPT_0.30A_2 30s/30s] CH3=(19.73V,0.300A Pin=5.91W) | CLOUD: arm=True Vbat=10.367V Vsol=18.778V Duty=55.2% Pgen=5.15W EMS=matching_live
+[15:21:30] --- [2:08 - 2:38] Step 5: Cloud Clears -> High 0.38 A (7.6 W MPP) ---
+[15:21:50] [MPPT_0.38A_2 15s/30s] CH3=(19.87V,0.375A Pin=7.45W) | CLOUD: arm=True Vbat=11.63V Vsol=18.649V Duty=62.4% Pgen=6.48W EMS=matching_live
+[15:22:11] [MPPT_0.38A_2 30s/30s] CH3=(19.82V,0.380A Pin=7.53W) | CLOUD: arm=True Vbat=11.637V Vsol=18.661V Duty=62.4% Pgen=6.49W EMS=matching_live
+[15:22:11] --- [2:38 - 2:55] Step 6: Afternoon Mid 0.33 A (6.6 W MPP) ---
+[15:22:29] [MPPT_0.33A_2 15s/17s] CH3=(19.99V,0.328A Pin=6.57W) | CLOUD: arm=True Vbat=10.834V Vsol=18.72V Duty=57.9% Pgen=5.62W EMS=matching_live
+[15:22:33] [MPPT_0.33A_2 17s/17s] CH3=(19.90V,0.330A Pin=6.56W) | CLOUD: arm=True Vbat=10.827V Vsol=18.737V Duty=57.8% Pgen=5.62W EMS=matching_live
+[15:22:33] --- [2:55 - 3:00] Clean STOP ---
+[15:22:40] [POST_STOP  5s/5s] CH3=(19.99V,0.000A Pin=0.01W) | CLOUD: arm=False Vbat=9.059V Vsol=19.009V Duty=0% Pgen=0W EMS=normal_no_trade
+[15:22:40] === 3-MIN PURE MPPT DEMO COMPLETE (PASS) ===
+[15:22:40] FINAL_OUTP: 0,0,0
