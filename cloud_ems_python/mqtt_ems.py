@@ -93,6 +93,16 @@ class Telemetry:
     pgen_w: float
     pload_w: float
     faults: tuple
+    boot_id: str | None = None
+    simulated: bool | None = None
+
+
+@dataclass(frozen=True)
+class DeviceStatus:
+    boot_id: str | None
+    timestamp: datetime | None
+    received_monotonic: float
+    reason: str
 
 
 @dataclass
@@ -123,6 +133,7 @@ class EMSMqttService:
             os.environ.get("MQTT_CONTROL_INTERVAL_S", str(config.DT_S))
         )
         self.stale_after_s = float(os.environ.get("MQTT_STALE_AFTER_S", "5"))
+        self.status_stale_after_s = float(os.environ.get("MQTT_STATUS_STALE_AFTER_S", "20"))
         self.future_skew_s = float(os.environ.get("MQTT_MAX_FUTURE_SKEW_S", "30"))
         self.commands_enabled = os.environ.get("MQTT_COMMANDS_ENABLED", "false").lower() in {
             "1", "true", "yes",
@@ -130,8 +141,8 @@ class EMSMqttService:
         self.max_command_power_w = float(
             os.environ.get("MQTT_MAX_COMMAND_POWER_W", "0")
         )
-        if self.control_interval_s <= 0 or self.stale_after_s <= 0:
-            raise RuntimeError("MQTT_CONTROL_INTERVAL_S and MQTT_STALE_AFTER_S must be positive")
+        if self.control_interval_s <= 0 or self.stale_after_s <= 0 or self.status_stale_after_s <= 0:
+            raise RuntimeError("MQTT control, telemetry, and status intervals must be positive")
         if not math.isclose(self.control_interval_s, config.DT_S):
             raise RuntimeError(
                 "MQTT_CONTROL_INTERVAL_S must match the validated EMS DT_S; "
@@ -143,6 +154,8 @@ class EMSMqttService:
             )
 
         self.telemetry: dict[str, Telemetry] = {}
+        self.device_status: dict[str, DeviceStatus] = {}
+        self.broker_connected = False
         self.lock = threading.Lock()
         self.command_lock = threading.RLock()
         self.pending_commands: dict[tuple[str, str], PendingCommand] = {}
@@ -158,6 +171,10 @@ class EMSMqttService:
         if reason_code.is_failure:
             LOG.error("Broker rejected MQTT connection: %s", reason_code)
             return
+        with self.lock:
+            self.telemetry.clear()
+            self.device_status.clear()
+            self.broker_connected = True
         LOG.info("Connected to broker; subscribing to mapped device telemetry, ack, and status")
         for device_id in sorted(self.device_to_node):
             for suffix in ("telemetry", "ack", "status"):
@@ -167,6 +184,10 @@ class EMSMqttService:
                     LOG.error("Could not subscribe to %s (rc=%s)", topic, result)
 
     def on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties) -> None:
+        with self.lock:
+            self.broker_connected = False
+            self.telemetry.clear()
+            self.device_status.clear()
         if reason_code.is_failure:
             LOG.warning("Broker connection dropped: %s", reason_code)
 
@@ -176,33 +197,88 @@ class EMSMqttService:
         else:
             LOG.info("Broker accepted subscriptions: %s", reason_code_list)
 
+    def _record_status(self, device_id: str, payload: dict | None) -> None:
+        received = time.monotonic()
+        timestamp = None
+        boot_id = None
+        reason = "invalid_status"
+        if isinstance(payload, dict):
+            value = payload.get("boot_id")
+            if isinstance(value, str) and 0 < len(value) <= 64:
+                boot_id = value
+            if payload.get("state") == "offline":
+                reason = "offline"
+            elif payload.get("device_id") != device_id:
+                reason = "device_mismatch"
+            elif type(payload.get("schema_version")) is not int or payload["schema_version"] != 1:
+                reason = "schema_mismatch"
+            elif payload.get("state") != "online":
+                reason = "not_online"
+            elif boot_id is None:
+                reason = "missing_boot_id"
+            else:
+                try:
+                    timestamp = parse_utc(payload["timestamp_utc"])
+                except (KeyError, AttributeError, TypeError, ValueError):
+                    reason = "invalid_timestamp"
+                else:
+                    age_s = (datetime.now(timezone.utc) - timestamp).total_seconds()
+                    if age_s > self.status_stale_after_s or age_s < -self.future_skew_s:
+                        reason = "status_timestamp_out_of_range"
+                    elif payload.get("execution_mode") != "real":
+                        reason = "not_real_mode"
+                    elif payload.get("simulated") is not False:
+                        reason = "simulated_or_unknown_status"
+                    elif payload.get("hardware_control_ready") is not True:
+                        reason = "hardware_not_ready"
+                    elif payload.get("stm32_uart_link_fresh") is not True:
+                        reason = "board_link_not_fresh"
+                    elif payload.get("stm32_measurement_fresh") is not True:
+                        reason = "board_measurement_not_fresh"
+                    elif payload.get("stm32_power_armed") is not True:
+                        reason = "power_stage_locked"
+                    elif type(payload.get("stm32_fault_mask")) is not int or payload["stm32_fault_mask"] != 0:
+                        reason = "board_fault_or_unknown"
+                    else:
+                        reason = "ready"
+        with self.lock:
+            self.device_status[device_id] = DeviceStatus(boot_id, timestamp, received, reason)
+        LOG.info("Device status: device=%s control_readiness=%s", device_id, reason)
+
     def on_message(self, client, userdata, message) -> None:
         self._expire_pending_commands()
         if not message.topic.endswith("/telemetry"):
-            try:
-                payload = json.loads(message.payload.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                LOG.warning("Ignoring invalid JSON on %s", message.topic)
-                return
-            if not isinstance(payload, dict):
-                LOG.warning("Ignoring non-object JSON on %s", message.topic)
-                return
             topic_parts = message.topic.split("/")
-            if len(topic_parts) != 4 or topic_parts[:2] != ["capstone", "v1"]:
+            if len(topic_parts) != 4 or topic_parts[:2] != ["capstone", "v1"] or topic_parts[3] not in {"ack", "status"}:
                 LOG.warning("Ignoring message on unexpected topic %s", message.topic)
                 return
             topic_device = topic_parts[2]
             if topic_device not in self.device_to_node:
                 LOG.warning("Ignoring message for unmapped device %s", topic_device)
                 return
+            try:
+                payload = json.loads(message.payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                LOG.warning("Ignoring invalid JSON on %s", message.topic)
+                if topic_parts[3] == "status":
+                    self._record_status(topic_device, None)
+                return
+            if not isinstance(payload, dict):
+                LOG.warning("Ignoring non-object JSON on %s", message.topic)
+                if topic_parts[3] == "status":
+                    self._record_status(topic_device, None)
+                return
             if payload.get("device_id") not in (None, topic_device):
                 LOG.warning("Ignoring device payload/topic mismatch on %s", message.topic)
+                if topic_parts[3] == "status":
+                    self._record_status(topic_device, None)
                 return
-            if message.topic.endswith("/ack"):
+            if topic_parts[3] == "ack":
                 self._handle_ack(topic_device, payload)
             else:
+                self._record_status(topic_device, payload)
                 boot_id = payload.get("boot_id")
-                if isinstance(boot_id, str) and boot_id:
+                if isinstance(boot_id, str) and 0 < len(boot_id) <= 64 and payload.get("state") == "online":
                     with self.command_lock:
                         self.device_boot_ids[topic_device] = boot_id
                 LOG.info(
@@ -245,6 +321,12 @@ class EMSMqttService:
             faults = payload["faults"]
             if not isinstance(faults, list) or any(not isinstance(fault, str) for fault in faults):
                 raise ValueError("faults must be a list of strings")
+            boot_id = payload.get("boot_id")
+            if boot_id is not None and (not isinstance(boot_id, str) or not 0 < len(boot_id) <= 64):
+                raise ValueError("boot_id must be a non-empty string of at most 64 characters")
+            simulated = payload.get("simulated")
+            if simulated is not None and type(simulated) is not bool:
+                raise ValueError("simulated must be boolean")
             item = Telemetry(
                 device_id=device_id,
                 node_id=node_id,
@@ -257,6 +339,8 @@ class EMSMqttService:
                 pgen_w=finite_number(payload, "pgen_w"),
                 pload_w=finite_number(payload, "pload_w"),
                 faults=tuple(faults),
+                boot_id=boot_id,
+                simulated=simulated,
             )
             with self.lock:
                 previous = self.telemetry.get(device_id)
@@ -481,7 +565,7 @@ class EMSMqttService:
             energy_by_node[trade["BuyerID"]] = energy_by_node.get(trade["BuyerID"], 0.0) + energy
         now = datetime.now(timezone.utc)
         snapshot_token = ",".join(
-            f"{device}:{snapshot[device].sequence}:{self.device_boot_ids.get(device, '')}"
+            f"{device}:{snapshot[device].boot_id}:{snapshot[device].sequence}"
             for device in sorted(snapshot)
         )
         commands = []
@@ -571,10 +655,43 @@ class EMSMqttService:
             LOG.warning(message, *args)
             self._last_suppression = key
 
+    def command_blockers(self, snapshot: dict[str, Telemetry],
+                         statuses: dict[str, DeviceStatus],
+                         broker_connected: bool) -> list[str]:
+        """Require current, explicitly real board evidence before MQTT control."""
+        reasons = []
+        if not broker_connected:
+            reasons.append("broker_disconnected")
+        now_monotonic = time.monotonic()
+        now_utc = datetime.now(timezone.utc)
+        for device_id in sorted(snapshot):
+            sample = snapshot[device_id]
+            if sample.simulated is not False:
+                reasons.append(f"{device_id}:simulated_or_unknown_telemetry")
+            if not sample.boot_id:
+                reasons.append(f"{device_id}:missing_telemetry_boot_id")
+            status = statuses.get(device_id)
+            if status is None:
+                reasons.append(f"{device_id}:missing_status")
+                continue
+            if status.reason != "ready":
+                reasons.append(f"{device_id}:{status.reason}")
+                continue
+            if now_monotonic - status.received_monotonic > self.status_stale_after_s:
+                reasons.append(f"{device_id}:status_receive_expired")
+            if status.timestamp is None or not (-self.future_skew_s <=
+                    (now_utc - status.timestamp).total_seconds() <= self.status_stale_after_s):
+                reasons.append(f"{device_id}:status_timestamp_expired")
+            if status.boot_id != sample.boot_id:
+                reasons.append(f"{device_id}:boot_id_mismatch")
+        return reasons
+
     def process_snapshot(self) -> None:
         self._expire_pending_commands()
         with self.lock:
             snapshot = dict(self.telemetry)
+            statuses = dict(self.device_status)
+            broker_connected = self.broker_connected
         missing = set(self.device_to_node) - set(snapshot)
         if missing:
             self._suppress_once("missing:" + ",".join(sorted(missing)), "Waiting for telemetry from mapped devices: %s", sorted(missing))
@@ -587,15 +704,16 @@ class EMSMqttService:
         if stale:
             self._suppress_once("stale:" + ",".join(sorted(stale)), "Telemetry expired for devices: %s; no decision emitted", sorted(stale))
             return
+        if self.commands_enabled:
+            blockers = self.command_blockers(snapshot, statuses, broker_connected)
+            if blockers:
+                key = "control:" + ",".join(blockers)
+                self._suppress_once(key, "Command publication blocked: %s", blockers)
+                return
         self._last_suppression = None
-        with self.command_lock:
-            boot_signature = tuple(
-                (device, self.device_boot_ids.get(device))
-                for device in sorted(snapshot)
-            )
-        signature = (
-            tuple((device, snapshot[device].sequence) for device in sorted(snapshot)),
-            boot_signature,
+        signature = tuple(
+            (device, snapshot[device].boot_id, snapshot[device].sequence)
+            for device in sorted(snapshot)
         )
         if signature == getattr(self, "last_decision_signature", None):
             return
@@ -607,6 +725,14 @@ class EMSMqttService:
             if not self.commands_enabled:
                 LOG.info("DRY RUN command: %s", json.dumps(command, separators=(",", ":")))
                 continue
+            with self.lock:
+                current_statuses = dict(self.device_status)
+                connected = self.broker_connected
+            blockers = self.command_blockers(snapshot, current_statuses, connected)
+            if blockers:
+                self._suppress_once("control:" + ",".join(blockers),
+                                    "Command publication blocked before send: %s", blockers)
+                return
             if not command.get("target_boot_id"):
                 LOG.warning(
                     "COMMAND_SUPPRESSED_MISSING_BOOT_ID device=%s command_id=%s",

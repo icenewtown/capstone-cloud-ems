@@ -10,7 +10,15 @@ This is a first modular Python translation of the MATLAB EMS discussed in the pr
 5. Full synthetic 24-hour run: `python simulate_24h.py`
 6. The 24-hour run writes `ems_24h_log.csv`.
 
-Only Python's standard library is required.
+The simulation scripts use only Python's standard library. The MQTT service
+requires `paho-mqtt`; create its Conda environment from this folder with
+`conda env create -f environment.yml` and run tests with
+`conda run -n capstone-cloud-ems python -m unittest discover -s tests -v`.
+
+MQTT command publication is disabled by default. Enabling it also requires a
+fresh, explicitly real status from every mapped device, real telemetry from
+the same boot, an armed and fault-free STM32, and a live broker connection.
+The current ESP32 mock and read-only diagnostic modes cannot satisfy this gate.
 
 ## Model assumptions to preserve
 - Fixed three-node model, 1-second time step.

@@ -15,7 +15,8 @@ class AckCorrelationChecks(unittest.TestCase):
             "MQTT_CONTROL_INTERVAL_S": "1", "MQTT_COMMANDS_ENABLED": "false",
         })
         self.env.start()
-        self.svc = EMSMqttService()
+        with patch("mqtt_ems.create_client"):
+            self.svc = EMSMqttService()
         now = datetime.now(timezone.utc)
         self.command = {
             "device_id": "node-a", "command_id": "cmd-1", "action": "CHARGE",
@@ -46,7 +47,7 @@ class DecisionToAckChecks(AckCorrelationChecks):
         import json
         import time
         from types import SimpleNamespace
-        from mqtt_ems import Telemetry
+        from mqtt_ems import Telemetry, DeviceStatus
 
         published = []
         class PublishInfo:
@@ -60,6 +61,7 @@ class DecisionToAckChecks(AckCorrelationChecks):
         self.svc.client = Client()
         self.svc.commands_enabled = True
         self.svc.max_command_power_w = 500
+        self.svc.broker_connected = True
         self.svc.device_boot_ids = {name: 'boot-' + name for name in ('node-a', 'node-b', 'node-c')}
         now = datetime.now(timezone.utc)
         for i, (name, soc, pgen, pload) in enumerate((
@@ -67,7 +69,11 @@ class DecisionToAckChecks(AckCorrelationChecks):
             self.svc.telemetry[name] = Telemetry(
                 device_id=name, node_id=i, sequence=1, timestamp=now,
                 received_monotonic=time.monotonic(), soc_pct=soc, vbus_v=48,
-                ibat_a=0, pgen_w=pgen, pload_w=pload, faults=())
+                ibat_a=0, pgen_w=pgen, pload_w=pload, faults=(),
+                boot_id="boot-" + name, simulated=False)
+            self.svc.device_status[name] = DeviceStatus(
+                boot_id="boot-" + name, timestamp=now,
+                received_monotonic=time.monotonic(), reason="ready")
         self.svc.process_snapshot()
         self.assertEqual(len(published), 2)
         for topic, command in published:

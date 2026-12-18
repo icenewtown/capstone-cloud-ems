@@ -1,0 +1,31 @@
+services:
+  dashboard:
+    build:
+      context: ..
+      dockerfile: dashboard/Dockerfile
+    image: capstone-dashboard:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DASHBOARD_DATA_DIR: /app/runtime
+      DASHBOARD_OPERATORS_FILE: /app/runtime/operators.json
+      DASHBOARD_SIMULATION_CSV: /app/simulation/ems_24h_log.csv
+      DASHBOARD_MQTT_CA_FILE: /app/ca/ca.crt
+      DASHBOARD_SECURE_COOKIE: "true"
+    ports:
+      - "127.0.0.1:18080:8000"
+    volumes:
+      - dashboard-data:/app/runtime
+      - ./ca:/app/ca:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 64
+    mem_limit: 384m
+
+volumes:
+  dashboard-data:

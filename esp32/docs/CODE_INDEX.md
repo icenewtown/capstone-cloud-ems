@@ -11,13 +11,18 @@
 | ESP-03-CA | [firmware/capstone_mqtt_test/broker_ca.h](../firmware/capstone_mqtt_test/broker_ca.h) | MQTT TLS 公共 CA 信任证书；不是私钥 |
 | ESP-04 | [firmware/capstone_mqtt_test_copy/capstone_mqtt_test_copy.ino](../firmware/capstone_mqtt_test_copy/capstone_mqtt_test_copy.ino) | 每秒模拟遥测与 MQTT 下行打印测试 |
 | ESP-04-CA | [firmware/capstone_mqtt_test_copy/broker_ca.h](../firmware/capstone_mqtt_test_copy/broker_ca.h) | MQTT TLS 公共 CA 信任证书；不是私钥 |
-| ESP-05 | [firmware/capstone_mqtt_ack_test/capstone_mqtt_ack_test.ino](../firmware/capstone_mqtt_ack_test/capstone_mqtt_ack_test.ino) | 指令校验、去重、ACK、NVS 序号和模拟遥测 |
+| ESP-05 | [firmware/capstone_mqtt_ack_test/capstone_mqtt_ack_test.ino](../firmware/capstone_mqtt_ack_test/capstone_mqtt_ack_test.ino) | 默认只读状态；显式拒绝测试模式处理 MQTT 命令、STM32 串口反馈和 ACK；原 mock 模式保留 |
+| ESP-05-UART | [firmware/capstone_mqtt_ack_test/stm32_link.h](../firmware/capstone_mqtt_ack_test/stm32_link.h) | 有界解析 `MPPT1` 测量/无效帧，校验 CRC、字段、序号与时效 |
+| ESP-05-CMD | [firmware/capstone_mqtt_ack_test/board_command.h](../firmware/capstone_mqtt_ack_test/board_command.h) | 生成 CRC 命令帧、解析 STM32 拒绝 ACK |
+| ESP-05-PROBE | [firmware/stm32_uart_rejection_probe/stm32_uart_rejection_probe.ino](../firmware/stm32_uart_rejection_probe/stm32_uart_rejection_probe.ino) | 不联网的串口拒绝测试，覆盖重复、旧序号、过期、坏 CRC 和恢复 |
 | ESP-05-CA | [firmware/capstone_mqtt_ack_test/broker_ca.h](../firmware/capstone_mqtt_ack_test/broker_ca.h) | MQTT TLS 公共 CA 信任证书；不是私钥 |
 | ESP-05-ACK | [firmware/capstone_mqtt_ack_test/ack_extension.h](../firmware/capstone_mqtt_ack_test/ack_extension.h) | 指令处理、模拟接受、ACK 队列与跨重启遥测序号 |
 | ESP-05-VALIDATE | [firmware/capstone_mqtt_ack_test/command_validation.h](../firmware/capstone_mqtt_ack_test/command_validation.h) | 严格 JSON、设备/方向/功率/时效/启动校验与 RAM 去重 |
 | PC-01 | [tools/telemetry_sim/mqtt_telemetry_sim.py](../tools/telemetry_sim/mqtt_telemetry_sim.py) | 电脑模拟节点遥测发布器；不运行在 ESP32 上 |
 | PC-02 | [tools/command_ack/mqtt_command_test.py](../tools/command_ack/mqtt_command_test.py) | 向 mock 固件发送指令并订阅核对 ACK；不运行在 ESP32 上 |
+| PC-03 | [tools/command_ack/mqtt_board_rejection_test.py](../tools/command_ack/mqtt_board_rejection_test.py) | 对功率锁定的板端发送单条 1 W 人工命令并核对源自 STM32 的拒绝 ACK |
 | TEST-01 | [tests/test_validation.cpp](../tests/test_validation.cpp) | 主机端指令校验/去重断言与 10000 个随机输入 |
+| TEST-02 | [tests/test_stm32_link.cpp](../tests/test_stm32_link.cpp) | 主机端 STM32 串口帧解析、坏 CRC、缺字段、数值边界、重复帧与超时断言 |
 
 ## 配置、依赖与辅助文件
 

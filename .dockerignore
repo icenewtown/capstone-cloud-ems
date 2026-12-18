@@ -1,0 +1,7 @@
+.git
+**/__pycache__
+**/*.pyc
+dashboard/frontend/node_modules
+dashboard/runtime
+dashboard/.env
+dashboard/ca/*.crt
