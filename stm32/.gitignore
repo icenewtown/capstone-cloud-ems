@@ -1,0 +1,30 @@
+# Keil build output and machine-local state
+/Objects/
+/Listings/
+/DebugConfig/
+/RTE/
+*.uvoptx
+*.uvguix.*
+*.cbuild-gen*.yml
+/JLinkLog.txt
+/JLinkSettings.ini
+/EventRecorderStub.scvd
+/tests/*.exe
+/tests/*.gcda
+/tests/*.gcno
+/tests/*.gcov
+/.mppt-*.uvprojx
+/STM32CubeMX/Target 1/.mppt-*.cgen.yml
+
+# Generated subproject build state
+**/DebugConfig/
+**/RTE/
+
+# Unused CMSIS packages; keep Core, Include and STM32L0 Device sources.
+**/Drivers/CMSIS/Core_A/
+**/Drivers/CMSIS/docs/
+**/Drivers/CMSIS/DSP/
+**/Drivers/CMSIS/Lib/
+**/Drivers/CMSIS/NN/
+**/Drivers/CMSIS/RTOS/
+**/Drivers/CMSIS/RTOS2/

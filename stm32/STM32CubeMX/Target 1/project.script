@@ -1,0 +1,5 @@
+load STM32L072CZTx
+project name STM32CubeMX
+project toolchain "MDK-ARM V5"
+project path "E:\1.MCU\libersolar_keil\STM32CubeMX\Target 1"
+SetCopyLibrary "copy only"
